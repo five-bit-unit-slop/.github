@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-five-bit-unit-slop — contributor stats README generator            V2.0.0
+five-bit-unit-slop — contributor stats README generator            V2.1.0
 
 Pulls commit data from the GitHub REST API and renders a dashboard-style
 README out of generated SVG files (banner, stat tiles, leaderboard, activity
@@ -10,8 +10,8 @@ Env:
   GITHUB_TOKEN    token with read access to the repos (needed for private repos
                   that aren't the one the workflow runs in -> use a PAT)
   GITHUB_ORG      default: five-bit-unit-slop
-  README_PATH     default: README.md            (org profile: profile/README.md)
-  ASSETS_DIR      default: <dir of README>/assets
+  README_PATH     default: profile/README.md    (org profile page of the .github repo)
+  ASSETS_DIR      default: <dir of README>/assets  (-> profile/assets)
   ASSET_BASE_URL  optional absolute URL prefix for the SVGs. In GitHub Actions
                   it is derived automatically (raw.githubusercontent.com/...).
 
@@ -42,7 +42,7 @@ from xml.sax.saxutils import escape
 
 import requests
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Config
@@ -50,7 +50,7 @@ __version__ = "2.0.0"
 
 ORG = os.environ.get("GITHUB_ORG", "five-bit-unit-slop")
 TOKEN = os.environ.get("GITHUB_TOKEN")
-README_PATH = os.environ.get("README_PATH", "README.md")
+README_PATH = os.environ.get("README_PATH", "profile/README.md")
 ASSETS_DIR = os.environ.get("ASSETS_DIR") or os.path.join(
     os.path.dirname(README_PATH) or ".", "assets"
 )
@@ -985,6 +985,7 @@ def commit_changes():
         print("ℹ️  No changes to commit.")
         return
     run("git", "commit", "-m", f"docs: update contributor stats (generator V{__version__}) [skip ci]")
+    run("git", "pull", "--rebase", "--autostash")  # a push-triggered run may race a scheduled one
     run("git", "push")
     print("✅ Pushed changes.")
 

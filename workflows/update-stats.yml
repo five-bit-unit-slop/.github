@@ -1,8 +1,12 @@
 name: Update contributor stats
 
 on:
+  # On every push to this repo (ignores the files the bot itself writes, so no loops)
+  push:
+    paths-ignore:
+      - "profile/**"
+  # Every 6 hours
   schedule:
-    # Every 6 hours
     - cron: "0 */6 * * *"
   workflow_dispatch:
 
@@ -37,7 +41,7 @@ jobs:
           # as the secret STATS_TOKEN; it is used automatically when present.
           GITHUB_TOKEN: ${{ secrets.STATS_TOKEN || secrets.GITHUB_TOKEN }}
           GITHUB_ORG: five-bit-unit-slop
-          # Org profile page? Use the `.github` repo and set: README_PATH: profile/README.md
-          README_PATH: README.md
-          ASSETS_DIR: assets
+          # Org profile page: the README lives in the `.github` repo under profile/
+          README_PATH: profile/README.md
+          ASSETS_DIR: profile/assets
         run: python .github/scripts/generate_stats.py
