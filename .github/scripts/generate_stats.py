@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-five-bit-unit-slop — contributor stats README generator            V2.2.0
+five-bit-unit-slop — contributor stats README generator            V2.3.0
 
 Pulls commit data from the GitHub REST API and renders a dashboard-style
 README out of generated SVG files (banner, stat tiles, leaderboard, stacked
-weekly activity, commit punch card, contribution heatmap, repo cards) + an AI
-disclosure section.
+weekly activity, repo cards; punch card + heatmap tucked into a collapsible section)
++ an AI disclosure section. All SVGs animate on load (CSS only, no JS) and respect
+prefers-reduced-motion.
 
 Env:
   GITHUB_TOKEN    token with read access to the repos (needed for private repos
@@ -44,7 +45,7 @@ from xml.sax.saxutils import escape
 
 import requests
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Config
@@ -156,12 +157,22 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes blink{0%,100%{opacity:.15}50%{opacity:1}}
 @keyframes pulse{0%{transform:scale(1);opacity:.8}100%{transform:scale(3.5);opacity:0}}
+@keyframes fadeup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{transform:scale(0);opacity:0}70%{transform:scale(1.14);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes shine{0%{transform:translateX(-100px)}55%,100%{transform:translateX(520px)}}
+@keyframes breathe{0%,100%{opacity:0}50%{opacity:.3}}
+@keyframes ping{0%{transform:scale(.08);opacity:.6}100%{transform:scale(1);opacity:0}}
 .grow{transform-box:fill-box;transform-origin:0 50%;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
 .rise{transform-box:fill-box;transform-origin:50% 100%;animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
 .draw{stroke-dasharray:1;animation:draw 1.8s ease-out both}
-.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 2s ease-out infinite}
+.pulse{opacity:0;transform-box:fill-box;transform-origin:center;animation:pulse 2s ease-out infinite}
 .sweep{transform-box:view-box;transform-origin:772px 115px;animation:spin 6s linear infinite}
 .blip{animation:blink 3s ease-in-out infinite}
+.fadeup{animation:fadeup .7s cubic-bezier(.2,.8,.2,1) both}
+.pop{transform-box:fill-box;transform-origin:center;animation:pop .55s cubic-bezier(.34,1.56,.64,1) both}
+.shine{animation:shine 4.5s ease-in-out 1.8s infinite backwards}
+.breathe{opacity:0;animation:breathe 2.8s ease-in-out 1.2s infinite}
+.ping{opacity:0;transform-box:fill-box;transform-origin:center;animation:ping 4.5s ease-out 1s infinite}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 """
 
@@ -473,6 +484,11 @@ def svg_doc(w, h, title, body, defs="", css=""):
     )
 
 
+def fu(content, delay=0.0):
+    """Wrap SVG content in a fade-up entrance (never put on an element that has a transform attribute)."""
+    return f'<g class="fadeup" style="animation-delay:{delay:.2f}s">{content}</g>'
+
+
 def panel(w, h, rx=16):
     return (
         f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="{rx}" '
@@ -534,24 +550,30 @@ def svg_banner(ctx):
         f'<rect width="{w}" height="{h}" fill="url(#grid)"/>'
         f'<rect width="{w}" height="{h}" fill="url(#glow)"/>'
         f"{rings}{cross}"
+        f'<circle class="ping" cx="{cx}" cy="{cy}" r="{R}" fill="none" stroke="{C["accent"]}" stroke-width="1.5"/>'
         f'<g class="sweep"><path d="{wedge}" fill="url(#sweepFill)"/>'
         f'<path d="M{cx} {cy}L{cx + R} {cy}" stroke="{C["accent"]}" stroke-width="1.5"/></g>'
         f'<circle cx="{cx}" cy="{cy}" r="4" fill="{C["accent"]}"/>{blips}</g>'
         f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="19.5" fill="none" stroke="{C["line"]}"/>'
-        + T(44, 70, "SMART HOME SECURITY  ·  COURSE PROJECT", 12, C["accent"], bold=True, extra='letter-spacing="3"')
-        + T(44, 128, ORG, 44, C["text"], bold=True, mono=True)
-        + T(
-            44, 162,
-            f"{len(REPOS)} repositories  ·  {len(ctx['names'])} contributors  ·  {fmt(ctx['total_commits'])} commits",
-            17, C["muted"],
+        + fu(T(44, 70, "SMART HOME SECURITY  ·  COURSE PROJECT", 12, C["accent"], bold=True, extra='letter-spacing="3"'), 0.10)
+        + fu(T(44, 128, ORG, 44, C["text"], bold=True, mono=True), 0.25)
+        + fu(
+            T(
+                44, 162,
+                f"{len(REPOS)} repositories  ·  {len(ctx['names'])} contributors  ·  {fmt(ctx['total_commits'])} commits",
+                17, C["muted"],
+            ),
+            0.40,
         )
-        + f'<circle class="pulse" cx="50" cy="194" r="4" fill="{C["good"]}"/>'
-        + f'<circle cx="50" cy="194" r="4" fill="{C["good"]}"/>'
-        + T(64, 198, "AUTO-UPDATED EVERY 6 HOURS", 11, C["good"], bold=True, extra='letter-spacing="2"')
-        + (
-            T(314, 198, f"·   LAST COMMIT {ago(ctx['last_commit']).upper()}", 11, C["muted"], bold=True, extra='letter-spacing="2"')
-            if ctx.get("last_commit")
-            else ""
+        + fu(
+            f'<circle class="pulse" cx="50" cy="194" r="4" fill="{C["good"]}"/>'
+            f'<circle cx="50" cy="194" r="4" fill="{C["good"]}"/>'
+            + T(
+                64, 198,
+                f"LAST COMMIT {ago(ctx['last_commit']).upper()}" if ctx.get("last_commit") else "AUTO-UPDATED EVERY 6 HOURS",
+                11, C["good"], bold=True, extra='letter-spacing="2"',
+            ),
+            0.55,
         )
     )
     return svg_doc(w, h, f"{ORG} organisation banner", body, defs)
@@ -582,15 +604,14 @@ def svg_stats(ctx):
     body = ""
     for i, (label, value, sub, col) in enumerate(tiles):
         x = i * (tw + gap)
-        body += (
-            f'<g transform="translate({x:.1f},0)">'
+        inner = (
             f'<rect x=".5" y=".5" width="{tw - 1:.1f}" height="{h - 1}" rx="16" fill="{C["panel"]}" stroke="{C["line"]}"/>'
-            f'<rect x="20" y="0" width="38" height="3.5" rx="1.75" fill="{col}"/>'
+            f'<rect class="grow" style="animation-delay:{0.3 + i * 0.08:.2f}s" x="20" y="0" width="38" height="3.5" rx="1.75" fill="{col}"/>'
             + T(20, 34, label, 11, C["muted"], bold=True, extra='letter-spacing="2"')
             + T(20, 74, value, 36, C["text"], bold=True)
             + T(20, 98, sub, 12, C["muted"])
-            + "</g>"
         )
+        body += f'<g transform="translate({x:.1f},0)">{fu(inner, i * 0.08)}</g>'
     return svg_doc(W, h, "Key statistics", body)
 
 
@@ -602,14 +623,17 @@ def svg_stats(ctx):
 def svg_leaderboard(ctx, avatars):
     people = ctx["people"]
     n = len(people)
-    row_h, top = 72, 64
-    h = top + n * row_h + 12
+    row_h, top = 64, 62
+    h = top + n * row_h + 10
     mx = max((ctx["by_person"][p] for p in people), default=1) or 1
-    total = ctx["total_commits"] or 1
-    bx, bw = 372, 410
+    bx, bw = 360, 420
     medals = [C["gold"], C["silver"], C["bronze"]]
 
-    defs, body = "", panel(W, h)
+    defs = (
+        '<linearGradient id="shineGrad" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+        '<stop offset=".5" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+    )
+    body = panel(W, h)
     body += T(28, 38, "COMMITS BY CONTRIBUTOR", 11, C["muted"], bold=True, extra='letter-spacing="2"')
     body += T(W - 28, 38, f"{fmt(ctx['total_commits'])} total", 12, C["muted"], anchor="end")
 
@@ -617,50 +641,53 @@ def svg_leaderboard(ctx, avatars):
         y = top + i * row_h
         col = ctx["color"][p]
         cnt = ctx["by_person"][p]
-        cy = y + 36
+        cy = y + row_h / 2
+        d0 = i * 0.08
         defs += (
             f'<linearGradient id="bar{i}" x1="0" x2="1"><stop offset="0" stop-color="{col}" stop-opacity=".45"/>'
             f'<stop offset="1" stop-color="{col}"/></linearGradient>'
-            f'<clipPath id="av{i}"><circle cx="92" cy="{cy}" r="24"/></clipPath>'
+            f'<clipPath id="av{i}"><circle cx="90" cy="{cy}" r="22"/></clipPath>'
         )
+        row = ""
         if i:
-            body += f'<line x1="28" x2="{W - 28}" y1="{y}" y2="{y}" stroke="{C["line"]}" stroke-opacity=".6"/>'
+            row += f'<line x1="28" x2="{W - 28}" y1="{y}" y2="{y}" stroke="{C["line"]}" stroke-opacity=".35"/>'
 
-        # rank
         mc = medals[i] if i < 3 else C["panel2"]
         tc = C["bg"] if i < 3 else C["muted"]
-        body += f'<circle cx="42" cy="{cy}" r="14" fill="{mc}"/>' + T(42, cy + 5, i + 1, 14, tc, "middle", bold=True)
+        row += (
+            f'<g class="pop" style="animation-delay:{d0 + 0.1:.2f}s"><circle cx="42" cy="{cy}" r="14" fill="{mc}"/>'
+            + T(42, cy + 5, i + 1, 14, tc, "middle", bold=True)
+            + "</g>"
+        )
 
-        # avatar
         av = avatars.get(p)
         if av:
-            body += f'<image x="68" y="{cy - 24}" width="48" height="48" xlink:href="{av}" clip-path="url(#av{i})"/>'
+            row += f'<image x="68" y="{cy - 22}" width="44" height="44" xlink:href="{av}" clip-path="url(#av{i})"/>'
         else:
-            body += (
-                f'<circle cx="92" cy="{cy}" r="24" fill="{col}" fill-opacity=".22"/>'
-                + T(92, cy + 6, initials(p), 16, col, "middle", bold=True)
+            row += (
+                f'<circle cx="90" cy="{cy}" r="22" fill="{col}" fill-opacity=".22"/>'
+                + T(90, cy + 6, initials(p), 15, col, "middle", bold=True)
             )
-        body += f'<circle cx="92" cy="{cy}" r="24.5" fill="none" stroke="{col}" stroke-width="2.5"/>'
+        row += f'<circle cx="90" cy="{cy}" r="22.5" fill="none" stroke="{col}" stroke-width="2.5"/>'
 
-        # name + meta
-        d, a = ctx["deleted"].get(p, 0), ctx["added"].get(p, 0)
         meta = f"{len(ctx['person_repos'][p])}/{len(REPOS)} repos"
-        if a or d:
-            meta += f"  ·  +{compact(a)} −{compact(d)} lines"
-        body += T(132, cy - 3, trunc(p, 22), 16, C["text"], bold=True)
-        body += T(132, cy + 17, meta, 12, C["muted"])
+        row += T(126, cy - 2, trunc(p, 22), 16, C["text"], bold=True)
+        row += T(126, cy + 16, meta, 12, C["muted"])
 
-        # bar
         fw = max(4, bw * cnt / mx)
-        body += (
+        row += (
             f'<rect x="{bx}" y="{cy - 6}" width="{bw}" height="12" rx="6" fill="{C["panel2"]}"/>'
-            f'<rect class="grow" style="animation-delay:{i * 0.09:.2f}s" x="{bx}" y="{cy - 6}" '
+            f'<rect class="grow" style="animation-delay:{d0 + 0.2:.2f}s" x="{bx}" y="{cy - 6}" '
             f'width="{fw:.1f}" height="12" rx="6" fill="url(#bar{i})"/>'
         )
-        body += T(W - 28, cy + 2, fmt(cnt), 20, C["text"], "end", bold=True)
-        share = cnt / total
-        share_txt = "<1%" if 0 < share < 0.01 else f"{share:.0%}"
-        body += T(W - 28, cy + 20, f"{share_txt} of commits", 11, C["muted"], "end")
+        if i == 0:  # a slow highlight sweeps over the leader's bar
+            defs += f'<clipPath id="barclip"><rect x="{bx}" y="{cy - 6}" width="{fw:.1f}" height="12" rx="6"/></clipPath>'
+            row += (
+                f'<g clip-path="url(#barclip)"><rect class="shine" x="{bx}" y="{cy - 6}" width="90" height="12" '
+                f'fill="url(#shineGrad)"/></g>'
+            )
+        row += T(W - 28, cy + 7, fmt(cnt), 20, C["text"], "end", bold=True)
+        body += fu(row, d0)
 
     return svg_doc(W, h, "Commits by contributor", body, defs)
 
@@ -688,8 +715,8 @@ def legend_flow(items, x=0.0, y=0, max_w=W - 56, step=22):
 def svg_activity(ctx):
     weeks, wb = ctx["weeks"], ctx["weeks_by"]
     n = len(weeks)
-    w, h = W, 300
-    x0, x1, y0, y1 = 64, W - 32, 100, h - 58
+    w, h = W, 280
+    x0, x1, y0, y1 = 56, W - 28, 96, h - 50
     peak = max(c for _, c in weeks) or 1
     step, ymax = nice_axis(peak)
     slot = (x1 - x0) / n
@@ -708,20 +735,23 @@ def svg_activity(ctx):
     leg, _ = legend_flow(order, x=28, y=50, max_w=w - 56)
     body += leg
 
-    for k in range(0, 5):
+    grid = ""
+    for k in (0, 2, 4):  # fewer gridlines = calmer chart
         v = k * step
         y = Y(v)
-        body += f'<line x1="{x0}" x2="{x1}" y1="{y:.1f}" y2="{y:.1f}" stroke="{C["line"]}" stroke-opacity="{.9 if k == 0 else .45}"/>'
-        body += T(x0 - 10, y + 4, v, 11, C["muted"], "end")
+        grid += f'<line x1="{x0}" x2="{x1}" y1="{y:.1f}" y2="{y:.1f}" stroke="{C["line"]}" stroke-opacity="{.9 if k == 0 else .35}"/>'
+        grid += T(x0 - 10, y + 4, v, 11, C["muted"], "end")
+    body += fu(grid, 0.0)
 
     defs = ""
     pi = max(range(n), key=lambda i: weeks[i][1])
-    show_vals = slot >= 34
     show_dates = slot >= 46
     prev = None
+    label_delay = n * 0.05 + 0.25
     for i, (d, cnt) in enumerate(weeks):
         cx = x0 + i * slot + slot / 2
         bx = cx - bw / 2
+        last = i == n - 1
         if cnt:
             top = Y(cnt)
             defs += f'<clipPath id="wk{i}"><rect x="{bx:.1f}" y="{top:.1f}" width="{bw:.1f}" height="{y1 - top + 8:.1f}" rx="5"/></clipPath>'
@@ -733,14 +763,21 @@ def svg_activity(ctx):
                 sh = (c / ymax) * (y1 - y0)
                 yy -= sh
                 seg += f'<rect x="{bx:.1f}" y="{yy:.1f}" width="{bw:.1f}" height="{sh + 0.6:.1f}" fill="{col}"/>'
-            body += f'<g class="rise" style="animation-delay:{i * 0.03:.2f}s"><g clip-path="url(#wk{i})">{seg}</g></g>'
-            if show_vals or i == pi:
-                is_pk = i == pi
-                body += T(cx, top - 7, cnt, 12 if is_pk else 11, C["gold"] if is_pk else C["muted"], "middle", bold=is_pk)
+            body += f'<g class="rise" style="animation-delay:{i * 0.05:.2f}s"><g clip-path="url(#wk{i})">{seg}</g></g>'
+            if last:  # the running week breathes
+                body += (
+                    f'<g clip-path="url(#wk{i})"><rect class="breathe" x="{bx:.1f}" y="{top:.1f}" '
+                    f'width="{bw:.1f}" height="{y1 - top:.1f}" fill="#fff"/></g>'
+                )
+            if i == pi or last:
+                body += (
+                    f'<g class="pop" style="animation-delay:{label_delay:.2f}s">'
+                    + T(cx, top - 7, cnt, 12, C["gold"] if i == pi else C["good"], "middle", bold=True)
+                    + "</g>"
+                )
         else:
             body += f'<rect x="{bx:.1f}" y="{y1 - 2}" width="{bw:.1f}" height="2" rx="1" fill="{C["line"]}"/>'
 
-        last = i == n - 1
         if show_dates or last:
             lab = "this week" if last else f"{d.strftime('%b')} {d.day}"
             body += T(cx, y1 + 22, lab, 11, C["good"] if last else C["muted"], "middle", bold=last)
@@ -750,7 +787,6 @@ def svg_activity(ctx):
                 body += T(cx, y1 + 22, d.strftime("%b"), 11, C["muted"], "middle")
             prev = key
 
-    body += T(w - 28, h - 12, f"peak: {weeks[pi][1]} commits (week of {weeks[pi][0].strftime('%b')} {weeks[pi][0].day})", 11, C["gold"], "end")
     return svg_doc(w, h, "Commits per week, stacked by contributor", body, defs)
 
 
@@ -764,52 +800,52 @@ def svg_punchcard(ctx):
     total = sum(punch.values()) or 1
     mx = max(punch.values(), default=1) or 1
     days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-    pad, label_w, top, row_h = 28, 44, 76, 30
+    pad, label_w, top, row_h = 28, 44, 70, 30
     x0, x1 = pad + label_w, W - pad
     colw = (x1 - x0) / 24
     h = top + 7 * row_h + 62
 
     body = panel(W, h)
     body += T(28, 38, f"WHEN WE COMMIT  ·  {ctx['tz_label']}", 11, C["muted"], bold=True, extra='letter-spacing="2"')
+    best = None
     if punch:
-        (bd, bh), bc = max(punch.items(), key=lambda kv: (kv[1], -kv[0][0], -kv[0][1]))
+        best = max(punch.items(), key=lambda kv: (kv[1], -kv[0][0], -kv[0][1]))
+        (bd, bh), bc = best
         body += T(W - 28, 38, f"busiest: {days[bd]} {bh:02d}:00  ·  {bc} commits", 12, C["muted"], "end")
-
-    # night band (22:00-06:00) behind the grid
-    for a, b in ((0, 6), (22, 24)):
-        body += (
-            f'<rect x="{x0 + a * colw:.1f}" y="{top - 6}" width="{(b - a) * colw:.1f}" height="{7 * row_h + 6}" '
-            f'fill="{C["accent"]}" fill-opacity=".05"/>'
-        )
 
     for d in range(7):
         cy = top + d * row_h + row_h / 2
-        weekend = d >= 5
-        body += T(pad, cy + 4, days[d], 12, C["muted"] if not weekend else C["gold"], bold=weekend)
-        if d:
-            body += f'<line x1="{x0}" x2="{x1}" y1="{top + d * row_h}" y2="{top + d * row_h}" stroke="{C["line"]}" stroke-opacity=".35"/>'
+        body += T(pad, cy + 4, days[d], 12, C["muted"])
         for hr in range(24):
             c = punch.get((d, hr), 0)
             cx = x0 + hr * colw + colw / 2
             if c:
                 r = 2.5 + 11 * math.sqrt(c / mx)
                 body += (
-                    f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{C["accent"]}" '
-                    f'fill-opacity="{0.35 + 0.65 * math.sqrt(c / mx):.2f}"><title>{days[d]} {hr:02d}:00 · {c} commits</title></circle>'
+                    f'<circle class="pop" style="animation-delay:{hr * 0.02 + d * 0.05:.2f}s" cx="{cx:.1f}" cy="{cy:.1f}" '
+                    f'r="{r:.1f}" fill="{C["accent"]}" fill-opacity="{0.35 + 0.65 * math.sqrt(c / mx):.2f}"/>'
                 )
+                if best and (d, hr) == best[0]:  # busiest slot sends out a slow ping
+                    body += (
+                        f'<circle class="pulse" style="animation-delay:1.6s" cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" '
+                        f'fill="none" stroke="{C["accent"]}" stroke-width="1.5"/>'
+                    )
             else:
-                body += f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="1.8" fill="{C["line"]}"/>'
+                body += f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="1.6" fill="{C["line"]}"/>'
 
-    ay = top + 7 * row_h + 20
+    ay = top + 7 * row_h + 18
     for hr in range(0, 24, 3):
         body += T(x0 + hr * colw + colw / 2, ay, f"{hr:02d}", 11, C["muted"], "middle")
 
     late = sum(c for (d, hr), c in punch.items() if hr >= 18 or hr < 6)
     wkend = sum(c for (d, hr), c in punch.items() if d >= 5)
-    body += T(
-        W / 2, h - 16,
-        f"{late / total:.0%} of commits between 18:00 and 06:00  ·  {wkend / total:.0%} on weekends",
-        12, C["muted"], "middle",
+    body += fu(
+        T(
+            W / 2, h - 16,
+            f"{late / total:.0%} of commits between 18:00 and 06:00  ·  {wkend / total:.0%} on weekends",
+            12, C["muted"], "middle",
+        ),
+        1.4,
     )
     return svg_doc(W, h, "Commits by weekday and hour", body)
 
@@ -850,17 +886,18 @@ def svg_matrix(ctx):
             x = gx + j * colw + 4
             if c:
                 op = 0.16 + 0.8 * math.sqrt(c / mx)
-                body += (
+                cell = (
                     f'<rect x="{x:.1f}" y="{y + 4}" width="{colw - 8:.1f}" height="{row_h - 8}" rx="9" '
                     f'fill="{ctx["color"][p]}" fill-opacity="{op:.2f}"/>'
                     + T(x + (colw - 8) / 2, y + row_h / 2 + 5, c, 15, C["text"], "middle", bold=True)
                 )
             else:
-                body += (
+                cell = (
                     f'<rect x="{x:.1f}" y="{y + 4}" width="{colw - 8:.1f}" height="{row_h - 8}" rx="9" '
                     f'fill="{C["panel2"]}" fill-opacity=".5"/>'
                     + T(x + (colw - 8) / 2, y + row_h / 2 + 4, "–", 13, C["line"], "middle")
                 )
+            body += fu(cell, 0.1 + i * 0.07 + j * 0.04)
         body += T(W - pad, y + row_h / 2 + 5, fmt(ctx["repo_totals"].get(repo, 0)), 16, C["text"], "end", bold=True)
 
     fy = head_h + len(REPOS) * row_h + 14
@@ -879,9 +916,9 @@ def svg_matrix(ctx):
 
 
 def svg_repos(ctx):
-    gap = 24
+    gap = 20
     cw = (W - gap) / 2
-    ch = 164
+    ch = 158
     rows_n = math.ceil(len(REPOS) / 2)
     people = ctx["people"]
     has_others = any(l not in people for r in ctx["repo_rows"].values() for l in r)
@@ -903,20 +940,21 @@ def svg_repos(ctx):
         if len(desc) > 2:
             desc = [desc[0], trunc(" ".join(desc[1:]), 60)]
 
-        by = ch - 46  # stacked bar y
+        by = ch - 44
         defs += f'<clipPath id="rc{i}"><rect x="20" y="{by}" width="{cw - 40:.1f}" height="6" rx="3"/></clipPath>'
 
-        # recency dot: green <=7d, gold <=30d, muted otherwise
         last = ctx["repo_last"].get(repo)
+        pulse = ""
         if last:
             age = (now - last).days
             dot = C["good"] if age <= 7 else (C["gold"] if age <= 30 else C["muted"])
             last_txt = f"last commit {ago(last, now)}"
+            if age <= 7:
+                pulse = f'<circle class="pulse" style="animation-delay:{i * 0.3:.1f}s" cx="26" cy="{ch - 18}" r="3.5" fill="{dot}"/>'
         else:
             dot, last_txt = C["line"], "no commits"
 
-        body += (
-            f'<g transform="translate({x:.1f},{y:.1f})">'
+        inner = (
             f'<rect x=".5" y=".5" width="{cw - 1:.1f}" height="{ch - 1}" rx="16" fill="{C["panel"]}" stroke="{C["line"]}"/>'
             f'<circle cx="26" cy="30" r="5" fill="{lcol}"/>'
             + T(38, 34, lang, 12, C["muted"])
@@ -924,9 +962,8 @@ def svg_repos(ctx):
             + T(20, 62, trunc(repo, 26), 18, C["text"], bold=True, mono=True)
         )
         for k, line in enumerate(desc):
-            body += T(20, 84 + k * 17, line, 12.5, C["muted"])
+            inner += T(20, 84 + k * 17, line, 12.5, C["muted"])
 
-        # stacked author share
         authors = sorted(ctx["repo_rows"].get(repo, {}).items(), key=lambda kv: -kv[1])
         segs, others = [], 0
         for login, c in authors:
@@ -936,28 +973,20 @@ def svg_repos(ctx):
                 others += c
         if others:
             segs.append((OTHERS_COLOR, others))
-        body += f'<rect x="20" y="{by}" width="{cw - 40:.1f}" height="6" rx="3" fill="{C["panel2"]}"/>'
+        inner += f'<rect x="20" y="{by}" width="{cw - 40:.1f}" height="6" rx="3" fill="{C["panel2"]}"/>'
         if total:
-            body += f'<g clip-path="url(#rc{i})">'
+            inner += f'<g clip-path="url(#rc{i})"><g class="grow" style="animation-delay:{i * 0.08 + 0.25:.2f}s">'
             sx = 20.0
             for col, c in segs:
                 sw = (cw - 40) * c / total
-                body += f'<rect x="{sx:.2f}" y="{by}" width="{sw + 0.5:.2f}" height="6" fill="{col}"/>'
+                inner += f'<rect x="{sx:.2f}" y="{by}" width="{sw + 0.5:.2f}" height="6" fill="{col}"/>'
                 sx += sw
-            body += "</g>"
+            inner += "</g></g>"
 
-        # footer: recency (left) + top contributor (right)
-        fy = ch - 16
-        body += f'<circle cx="25" cy="{fy - 4}" r="3.5" fill="{dot}"/>' + T(35, fy, last_txt, 11.5, C["muted"])
-        if authors and total:
-            top_login, top_c = authors[0]
-            if len(authors) > 1:
-                body += T(cw - 20, fy, f"top: {trunc(top_login, 16)}  {top_c / total:.0%}", 11.5, C["muted"], "end")
-            else:
-                body += T(cw - 20, fy, f"solo: {trunc(top_login, 16)}", 11.5, C["muted"], "end")
-        body += "</g>"
+        inner += pulse + f'<circle cx="26" cy="{ch - 18}" r="3.5" fill="{dot}"/>' + T(36, ch - 14, last_txt, 11.5, C["muted"])
+        body += f'<g transform="translate({x:.1f},{y:.1f})">{fu(inner, i * 0.08)}</g>'
 
-    body += f'<g transform="translate(0,{legend_top})">{legend}</g>'
+    body += fu(f'<g transform="translate(0,{legend_top})">{legend}</g>', 0.6)
     return svg_doc(W, h, "Repositories", body, defs)
 
 
@@ -1000,7 +1029,6 @@ def build_readme(ctx, rev):
         [
             shield("README", "AI-assisted", "7C9DFF", "#ai-disclosure"),
             shield("stats", "auto-updated every 6h", "5EE6A8"),
-            shield("generator", f"V{__version__}", "FFC46B"),
         ]
     )
 
@@ -1033,7 +1061,7 @@ def build_readme(ctx, rev):
 
 {img("stats.svg", "Key statistics")}
 
-## Contributor leaderboard
+## Contributors
 
 {img("leaderboard.svg", "Commits by contributor")}
 
@@ -1041,19 +1069,24 @@ def build_readme(ctx, rev):
 
 {img("activity.svg", "Commits per week, stacked by contributor")}
 
-## When we commit
-
-{img("punchcard.svg", "Commits by weekday and hour")}
-
-## Who built what
-
-{img("matrix.svg", "Contribution heatmap per repository and contributor")}
-
 ## Repositories
 
 {img("repos.svg", "Repository overview")}
 
 {links}
+
+<details>
+<summary>More charts: when we commit, who built what</summary>
+
+<br>
+
+{img("punchcard.svg", "Commits by weekday and hour")}
+
+<br>
+
+{img("matrix.svg", "Contribution heatmap per repository and contributor")}
+
+</details>
 
 <details>
 <summary>Raw numbers (text version of the charts above)</summary>
