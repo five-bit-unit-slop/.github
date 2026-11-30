@@ -174,7 +174,27 @@ def fetch(path, retries=0, params=None):
     url = f"https://api.github.com{path}"
     r = None
     for attempt in range(retries + 1):
-        r = SESSION.get(url, params=params, timeout=30)
+        # GET requests are safe to retry. GitHub occasionally closes idle or
+        # overloaded connections; retry transient failures before giving up.
+        for transient_attempt in range(5):
+            try:
+                r = SESSION.get(url, params=params, timeout=30)
+            except (requests.ConnectionError, requests.Timeout):
+                if transient_attempt == 4:
+                    raise
+                delay = min(2 ** transient_attempt, 16)
+                print(f"⚠️  Temporary connection failure on {path}; retrying in {delay}s", file=sys.stderr, flush=True)
+                time.sleep(delay)
+                continue
+            if r.status_code in (429, 500, 502, 503, 504) and transient_attempt < 4:
+                delay = min(2 ** transient_attempt, 16)
+                retry_after = r.headers.get("Retry-After", "")
+                if retry_after.isdigit():
+                    delay = min(max(delay, int(retry_after)), 60)
+                print(f"⚠️  HTTP {r.status_code} on {path}; retrying in {delay}s", file=sys.stderr, flush=True)
+                time.sleep(delay)
+                continue
+            break
         if r.status_code == 202 and attempt < retries:  # stats still computing
             time.sleep(3)
             continue
@@ -1060,6 +1080,7 @@ def svg_repos(ctx):
         inner += pulse + f'<circle cx="26" cy="{ch - 18}" r="3.5" fill="{dot}"/>' + T(36, ch - 14, last_txt, 11.5, C["muted"])
         body += f'<g transform="translate({x:.1f},{y:.1f})">{fu(inner, i * 0.08)}</g>'
 
+    body += f'<rect x="0" y="{legend_top - 7}" width="{W}" height="{h - legend_top + 7}" rx="10" fill="{C["panel"]}"/>'
     body += fu(f'<g transform="translate(0,{legend_top})">{legend}</g>', 0.6)
     return svg_doc(W, h, "Repositories", body, defs)
 
