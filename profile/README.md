@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=f851754d" alt="five-bit-unit-slop — smart home security course project" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=3ebbed96" alt="five-bit-unit-slop — smart home security course project" width="100%">
 
 [![README: AI-assisted](https://img.shields.io/badge/README-AI--assisted-7C9DFF?style=flat-square&labelColor=0B1020)](#ai-disclosure) ![stats: auto-updated every 6h](https://img.shields.io/badge/stats-auto--updated_every_6h-5EE6A8?style=flat-square&labelColor=0B1020)
 
@@ -8,29 +8,29 @@
 
 <br>
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=f851754d" alt="Key statistics" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=3ebbed96" alt="Key statistics" width="100%">
 
 ## Contributors
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=f851754d" alt="Commits by contributor" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=3ebbed96" alt="Commits by contributor" width="100%">
 
 ## Activity
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=f851754d" alt="Weekly commits line chart" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=3ebbed96" alt="Daily commits over the last 28 days, UTC" width="100%">
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/calendar.svg?v=f851754d" alt="UTC commit calendar" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/calendar.svg?v=3ebbed96" alt="UTC commit calendar" width="100%">
 
 ## Repositories
 
 Public repositories belonging to this organization are discovered automatically, excluding the .github profile repository. Commits on all current branches are counted once per repository; deleted branches and external forks are excluded.
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=f851754d" alt="Repository overview" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=3ebbed96" alt="Repository overview" width="100%">
 
 [`Azure-DB-Bridge`](https://github.com/five-bit-unit-slop/Azure-DB-Bridge) · [`DMZ`](https://github.com/five-bit-unit-slop/DMZ) · [`MITM-server`](https://github.com/five-bit-unit-slop/MITM-server) · [`PICO`](https://github.com/five-bit-unit-slop/PICO) · [`Smart-System`](https://github.com/five-bit-unit-slop/Smart-System) · [`TKinter-application`](https://github.com/five-bit-unit-slop/TKinter-application)
 
 ## Daily leaderboard
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/daily-podium.svg?v=f851754d" alt="Today’s top three contributors by commits" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/daily-podium.svg?v=3ebbed96" alt="Today’s top three contributors by commits" width="100%">
 
 <details>
 <summary>Raw numbers (text version of the charts above)</summary>
@@ -44,18 +44,18 @@ Updated every 6 hours. Commit author dates and first-parent diffs are used.
 
 | # | Contributor | Commits | Added | Deleted |
 |:-:|---|--:|--:|--:|
-| 1 | E-VDV-HU | 10 | 2,712 | 73 |
+| 1 | E-VDV-HU | 11 | 2,891 | 77 |
 | 2 | midas735 | 9 | 141 | 20 |
 | 3 | Xx-superIvar-xX | 5 | 402 | 11 |
 
 
-**Current source lines:** 4,828 nonblank lines in recognized source files on the public repositories’ default branches. This includes comments, counts each file location, and excludes the `.github` repo, Azure theme files, common dependency/build/generated folders, minified files, binaries, non-UTF-8 files and files over 1 MB.
+**Current source lines:** 4,977 nonblank lines in recognized source files on the public repositories’ default branches. This includes comments, counts each file location, and excludes the `.github` repo, Azure theme files, common dependency/build/generated folders, minified files, binaries, non-UTF-8 files and files over 1 MB.
 
 **Added / Deleted / Net below are historical commit changes**, not the current source-line count. They exclude `azure.tcl` and `theme/` in TKinter-application and can include repeated edits and merge diffs.
 
 | # | Contributor | Commits | Repos | Added | Deleted | Net |
 |:-:|---|--:|:-:|--:|--:|--:|
-| 1 | [E-VDV-HU](https://github.com/E-VDV-HU) | 204 | 6/6 | 20,192 | 8,562 | 11,630 |
+| 1 | [E-VDV-HU](https://github.com/E-VDV-HU) | 205 | 6/6 | 20,371 | 8,566 | 11,805 |
 | 2 | [Xx-superIvar-xX](https://github.com/Xx-superIvar-xX) | 21 | 3/6 | 602 | 37 | 565 |
 | 3 | [midas735](https://github.com/midas735) | 18 | 2/6 | 974 | 303 | 671 |
 | 4 | [rrrahman030](https://github.com/rrrahman030) | 3 | 1/6 | 4 | 0 | 4 |
@@ -65,7 +65,7 @@ Updated every 6 hours. Commit author dates and first-parent diffs are used.
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Azure-DB-Bridge | 13 | – | – | – | – | **13** |
 | DMZ | 2 | – | – | – | – | **2** |
-| MITM-server | 102 | – | – | – | – | **102** |
+| MITM-server | 103 | – | – | – | – | **103** |
 | PICO | 20 | 15 | – | – | – | **35** |
 | Smart-System | 53 | 5 | 2 | 3 | 1 | **64** |
 | TKinter-application | 14 | 1 | 16 | – | – | **31** |
@@ -84,4 +84,4 @@ The layout of this page and the script that generates it (`generate_stats.py`) w
 
 ---
 
-<sub>Last updated: 2026-11-30 11:35 UTC · auto-generated every 6 hours by a GitHub Action · generator V2.6.0</sub>
+<sub>Last updated: 2026-11-30 11:42 UTC · auto-generated every 6 hours by a GitHub Action · generator V2.6.0</sub>
