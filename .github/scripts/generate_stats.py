@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-five-bit-unit-slop — contributor stats README generator            V2.3.0
+five-bit-unit-slop — contributor stats README generator            V2.6.0
 
 Pulls commit data from the GitHub REST API and renders a dashboard-style
-README out of generated SVG files (banner, stat tiles, leaderboard, stacked
+README out of generated SVG files (banner, stat tiles, leaderboard,
 weekly activity, repo cards), with a daily leaderboard
 + an AI disclosure section. All SVGs animate on load (CSS only, no JS) and respect
 prefers-reduced-motion.
@@ -45,7 +45,7 @@ from xml.sax.saxutils import escape
 
 import requests
 
-__version__ = "2.4.0"
+__version__ = "2.6.0"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Config
@@ -174,7 +174,27 @@ def fetch(path, retries=0, params=None):
     url = f"https://api.github.com{path}"
     r = None
     for attempt in range(retries + 1):
-        r = SESSION.get(url, params=params, timeout=30)
+        # GET requests are safe to retry. GitHub occasionally closes idle or
+        # overloaded connections; retry transient failures before giving up.
+        for transient_attempt in range(5):
+            try:
+                r = SESSION.get(url, params=params, timeout=30)
+            except (requests.ConnectionError, requests.Timeout):
+                if transient_attempt == 4:
+                    raise
+                delay = min(2 ** transient_attempt, 16)
+                print(f"⚠️  Temporary connection failure on {path}; retrying in {delay}s", file=sys.stderr, flush=True)
+                time.sleep(delay)
+                continue
+            if r.status_code in (429, 500, 502, 503, 504) and transient_attempt < 4:
+                delay = min(2 ** transient_attempt, 16)
+                retry_after = r.headers.get("Retry-After", "")
+                if retry_after.isdigit():
+                    delay = min(max(delay, int(retry_after)), 60)
+                print(f"⚠️  HTTP {r.status_code} on {path}; retrying in {delay}s", file=sys.stderr, flush=True)
+                time.sleep(delay)
+                continue
+            break
         if r.status_code == 202 and attempt < retries:  # stats still computing
             time.sleep(3)
             continue
@@ -213,7 +233,7 @@ def discover_repos():
         data = fetch(f"/orgs/{quote(ORG, safe='')}/repos", params={"type": "public", "per_page": 100, "page": page})
         if data is None:
             raise RuntimeError("Cannot list organisation repositories")
-        repos.extend(r for r in data if not r.get("private") and (r.get("owner") or {}).get("login", "").lower() == ORG.lower())
+        repos.extend(r for r in data if not r.get("private") and r.get("name", "").lower() != ".github" and (r.get("owner") or {}).get("login", "").lower() == ORG.lower())
         if len(data) < 100:
             break
         page += 1
@@ -224,32 +244,122 @@ def discover_repos():
         if langs is None:
             raise RuntimeError(f"Cannot obtain languages for {name}")
         language = max(langs, key=langs.get) if langs else "–"
-        REPO_META[name] = {"language": language, "desc": r.get("description") or "No description", "empty": r.get("size") == 0}
+        REPO_META[name] = {"language": language, "desc": r.get("description") or "No description", "empty": r.get("size") == 0, "default_branch": r.get("default_branch") or "main"}
     return sorted((r["name"] for r in repos), key=str.casefold)
 
 
+# Source snapshot rules: count non-empty text lines, including comments, in
+# recognized source files on each public repo's default branch. This is not a
+# semantic LOC analyzer and intentionally does not attribute lines to people.
+SOURCE_EXTENSIONS = frozenset({
+    ".py", ".pyw", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs",
+    ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".java", ".kt", ".kts",
+    ".go", ".rs", ".rb", ".php", ".swift", ".sh", ".bash", ".ps1",
+    ".sql", ".html", ".css", ".scss", ".sass", ".vue", ".svelte",
+    ".lua", ".r", ".pl", ".dart", ".ex", ".exs", ".erl", ".hs",
+    ".scala", ".fs", ".fsx", ".vb", ".tcl", ".ino", ".asm", ".s",
+})
+SOURCE_EXCLUDED_DIRS = frozenset({
+    ".git", "node_modules", "vendor", "vendors", "third_party", "third-party",
+    "dist", "build", "coverage", "__pycache__", ".venv", "venv", ".next",
+    "generated", "gen", "target", "site-packages",
+})
+MAX_SOURCE_BYTES = 1_000_000
+_SOURCE_BLOB_CACHE = {}
+
+
+def is_source_file(repo, filename):
+    parts = filename.split("/")
+    lower = filename.lower()
+    if excluded_file(repo, filename):
+        return False
+    if any(part.lower() in SOURCE_EXCLUDED_DIRS for part in parts[:-1]):
+        return False
+    if lower.endswith((".min.js", ".min.css", ".generated.cs", ".generated.js", ".generated.ts")):
+        return False
+    return os.path.splitext(lower)[1] in SOURCE_EXTENSIONS
+
+
+def count_current_source(repo):
+    """Current nonblank source lines in repo's default branch.
+
+    Ignore configured dependency/build folders, Azure theme, binary/non-UTF8,
+    and individual files over 1 MB. Fail on truncated or inaccessible trees.
+    Identical files are cached by SHA but counted in each location/repository.
+    """
+    if REPO_META[repo].get("empty"):
+        return 0
+    branch = quote(REPO_META[repo].get("default_branch", "main"), safe="")
+    tree = fetch(f"/repos/{ORG}/{repo}/git/trees/{branch}", params={"recursive": "1"})
+    if not isinstance(tree, dict) or tree.get("truncated") or "tree" not in tree:
+        raise RuntimeError(f"Cannot get a complete source tree for {repo}")
+    count = 0
+    for item in tree["tree"]:
+        if item.get("type") != "blob" or not is_source_file(repo, item.get("path", "")):
+            continue
+        if item.get("mode") == "120000" or item.get("size", 0) > MAX_SOURCE_BYTES:
+            continue
+        sha = item["sha"]
+        if sha not in _SOURCE_BLOB_CACHE:
+            blob = fetch(f"/repos/{ORG}/{repo}/git/blobs/{sha}")
+            if not isinstance(blob, dict) or blob.get("encoding") != "base64" or "content" not in blob:
+                raise RuntimeError(f"Cannot read source blob {repo}:{item['path']}")
+            try:
+                raw = base64.b64decode(blob["content"], validate=False)
+                text = raw.decode("utf-8-sig")
+                lines = 0 if "\x00" in text else sum(bool(line.strip()) for line in text.splitlines())
+            except (UnicodeDecodeError, ValueError) as exc:
+                if isinstance(exc, UnicodeDecodeError):
+                    lines = 0
+                else:
+                    raise RuntimeError(f"Invalid source blob {repo}:{item['path']}") from exc
+            _SOURCE_BLOB_CACHE[sha] = lines
+        count += _SOURCE_BLOB_CACHE[sha]
+    return count
+
+
 def get_commits(repo):
-    """All commits of a repo as [(author_login, datetime_utc)]. Bots are skipped."""
-    commits = []
+    """Commits reachable from any current branch, deduplicated by SHA per repo.
+
+    Deleted branches and unmerged pull requests from external forks are not
+    included. Each unique commit is counted once even if shared by branches.
+    """
+    branches = []
     page = 1
     while True:
-        data = fetch(f"/repos/{ORG}/{repo}/commits", params={"per_page": 100, "page": page})
+        data = fetch(f"/repos/{ORG}/{repo}/branches", params={"per_page": 100, "page": page})
         if data is None:
-            raise RuntimeError(f"Could not fetch commits for {repo}")
-        if not data:
-            break
-        for c in data:
-            author = c.get("author") or {}
-            if author.get("type") == "Bot":
-                continue
-            git_author = (c.get("commit") or {}).get("author") or {}
-            login = author.get("login") or git_author.get("name") or "unknown"
-            when = parse_dt(git_author.get("date") or "1970-01-01T00:00:00Z")
-            commits.append((login, when))
-            COMMIT_REFS[repo].append((c["sha"], login, when))
+            raise RuntimeError(f"Could not fetch branches for {repo}")
+        branches.extend(data)
         if len(data) < 100:
             break
         page += 1
+    seen = set()
+    commits = []
+    COMMIT_REFS[repo] = []
+    for branch in branches:
+        page = 1
+        while True:
+            # A branch tip SHA avoids URL encoding problems with branch names.
+            data = fetch(f"/repos/{ORG}/{repo}/commits", params={"sha": branch["commit"]["sha"], "per_page": 100, "page": page})
+            if data is None:
+                raise RuntimeError(f"Could not fetch commits for {repo} branch {branch['name']}")
+            for c in data:
+                sha = c["sha"]
+                if sha in seen:
+                    continue
+                seen.add(sha)
+                author = c.get("author") or {}
+                if author.get("type") == "Bot":
+                    continue
+                git_author = (c.get("commit") or {}).get("author") or {}
+                login = author.get("login") or git_author.get("name") or "unknown"
+                when = parse_dt(git_author.get("date") or "1970-01-01T00:00:00Z")
+                commits.append((login, when))
+                COMMIT_REFS[repo].append((sha, login, when))
+            if len(data) < 100:
+                break
+            page += 1
     return commits
 
 
@@ -436,6 +546,8 @@ def analyse(repo_commits, line_stats, daily_lines=None):
         punch[(loc.weekday(), loc.hour)] += 1
 
     return {
+        "days": Counter(when.astimezone(timezone.utc).date() for _, when in stamps),
+        "repo_weeks": {repo: Counter(week_of(when) for _, when in commits) for repo, commits in repo_commits.items()},
         "daily_commits": daily_commits,
         "daily_added": daily_added,
         "daily_deleted": daily_deleted,
@@ -619,26 +731,28 @@ def svg_stats(ctx):
     tiles = [
         ("COMMITS", fmt(ctx["total_commits"]), f"{ctx['avg_week']:.1f} per week", C["accent"]),
         (
-            "LINES ADDED",
-            compact(added) if ctx["has_lines"] else "–",
-            f"net {added - deleted:+,}" if ctx["has_lines"] else "GitHub still computing",
+            "SOURCE LINES",
+            compact(ctx["source_lines"]) if ctx.get("source_lines") is not None else "–",
+            "current · default branches" if ctx.get("source_lines") is not None else "not calculated",
             C["good"],
         ),
         ("CONTRIBUTORS", str(len(ctx["names"])), f"{ctx['active30']} active in last 30 days", C["gold"]),
         ("REPOSITORIES", str(len(REPOS)), f"top: {trunc(ctx['top_repo'], 16)}", C["pink"]),
     ]
     body = ""
+    defs = "".join(f'<linearGradient id="tile{i}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="{col}" stop-opacity=".16"/><stop offset="1" stop-color="{C["panel"]}" stop-opacity="0"/></linearGradient>' for i, (_, _, _, col) in enumerate(tiles))
     for i, (label, value, sub, col) in enumerate(tiles):
         x = i * (tw + gap)
         inner = (
             f'<rect x=".5" y=".5" width="{tw - 1:.1f}" height="{h - 1}" rx="16" fill="{C["panel"]}" stroke="{C["line"]}"/>'
+            f'<rect x="1" y="1" width="{tw - 2:.1f}" height="{h - 2}" rx="15" fill="url(#tile{i})"/>'
             f'<rect class="grow" style="animation-delay:{0.3 + i * 0.08:.2f}s" x="20" y="0" width="38" height="3.5" rx="1.75" fill="{col}"/>'
             + T(20, 34, label, 11, C["muted"], bold=True, extra='letter-spacing="2"')
             + T(20, 74, value, 36, C["text"], bold=True)
             + T(20, 98, sub, 12, C["muted"])
         )
         body += f'<g transform="translate({x:.1f},0)">{fu(inner, i * 0.08)}</g>'
-    return svg_doc(W, h, "Key statistics", body)
+    return svg_doc(W, h, "Key statistics", body, defs)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -696,7 +810,7 @@ def svg_leaderboard(ctx, avatars):
             )
         row += f'<circle cx="90" cy="{cy}" r="22.5" fill="none" stroke="{col}" stroke-width="2.5"/>'
 
-        meta = f"{len(ctx['person_repos'][p])}/{len(REPOS)} repos"
+        meta = f"{len(ctx['person_repos'][p])}/{len(REPOS)} repos  ·  +{compact(ctx['added'].get(p, 0))} / −{compact(ctx['deleted'].get(p, 0))}"
         row += T(126, cy - 2, trunc(p, 22), 16, C["text"], bold=True)
         row += T(126, cy + 16, meta, 12, C["muted"])
 
@@ -739,86 +853,68 @@ def legend_flow(items, x=0.0, y=0, max_w=W - 56, step=22):
 
 
 def svg_activity(ctx):
-    weeks, wb = ctx["weeks"], ctx["weeks_by"]
-    n = len(weeks)
-    w, h = W, 280
-    x0, x1, y0, y1 = 56, W - 28, 96, h - 50
-    peak = max(c for _, c in weeks) or 1
-    step, ymax = nice_axis(peak)
-    slot = (x1 - x0) / n
-    bw = min(56.0, slot * 0.62)
-    order = [(p, ctx["color"][p]) for p in ctx["people"]]
-    if any("others" in c for c in wb.values()):
-        order.append(("others", OTHERS_COLOR))
-
-    def Y(c):
-        return y1 - (c / ymax) * (y1 - y0)
-
-    total = sum(c for _, c in weeks)
+    """Weekly total commits as a line chart; all weeks are UTC."""
+    weeks = ctx["weeks"]
+    w, h = W, 300
+    x0, x1, y0, y1 = 65, W - 36, 77, 235
+    peak = max((count for _, count in weeks), default=0)
+    step, ymax = nice_axis(peak or 1)
+    ymax = max(ymax, 1)
+    def X(i):
+        return x0 + (x1 - x0) * i / max(1, len(weeks) - 1)
+    def Y(value):
+        return y1 - (y1 - y0) * value / ymax
     body = panel(w, h)
-    body += T(28, 38, "COMMITS PER WEEK", 11, C["muted"], bold=True, extra='letter-spacing="2"')
-    body += T(w - 28, 38, f"last {n} weeks  ·  {fmt(total)} commits", 12, C["muted"], "end")
-    leg, _ = legend_flow(order, x=28, y=50, max_w=w - 56)
-    body += leg
-
-    grid = ""
-    for k in (0, 2, 4):  # fewer gridlines = calmer chart
-        v = k * step
-        y = Y(v)
-        grid += f'<line x1="{x0}" x2="{x1}" y1="{y:.1f}" y2="{y:.1f}" stroke="{C["line"]}" stroke-opacity="{.9 if k == 0 else .35}"/>'
-        grid += T(x0 - 10, y + 4, v, 11, C["muted"], "end")
-    body += fu(grid, 0.0)
-
-    defs = ""
-    pi = max(range(n), key=lambda i: weeks[i][1])
-    show_dates = slot >= 46
-    prev = None
-    label_delay = n * 0.05 + 0.25
-    for i, (d, cnt) in enumerate(weeks):
-        cx = x0 + i * slot + slot / 2
-        bx = cx - bw / 2
-        last = i == n - 1
-        if cnt:
-            top = Y(cnt)
-            defs += f'<clipPath id="wk{i}"><rect x="{bx:.1f}" y="{top:.1f}" width="{bw:.1f}" height="{y1 - top + 8:.1f}" rx="5"/></clipPath>'
-            seg, yy = "", y1
-            for name, col in order:
-                c = wb.get(d, {}).get(name, 0)
-                if not c:
-                    continue
-                sh = (c / ymax) * (y1 - y0)
-                yy -= sh
-                seg += f'<rect x="{bx:.1f}" y="{yy:.1f}" width="{bw:.1f}" height="{sh + 0.6:.1f}" fill="{col}"/>'
-            body += f'<g class="rise" style="animation-delay:{i * 0.05:.2f}s"><g clip-path="url(#wk{i})">{seg}</g></g>'
-            if last:  # the running week breathes
-                body += (
-                    f'<g clip-path="url(#wk{i})"><rect class="breathe" x="{bx:.1f}" y="{top:.1f}" '
-                    f'width="{bw:.1f}" height="{y1 - top:.1f}" fill="#fff"/></g>'
-                )
-            if i == pi or last:
-                body += (
-                    f'<g class="pop" style="animation-delay:{label_delay:.2f}s">'
-                    + T(cx, top - 7, cnt, 12, C["gold"] if i == pi else C["good"], "middle", bold=True)
-                    + "</g>"
-                )
-        else:
-            body += f'<rect x="{bx:.1f}" y="{y1 - 2}" width="{bw:.1f}" height="2" rx="1" fill="{C["line"]}"/>'
-
-        if show_dates or last:
-            lab = "this week" if last else f"{d.strftime('%b')} {d.day}"
-            body += T(cx, y1 + 22, lab, 11, C["good"] if last else C["muted"], "middle", bold=last)
-        else:
-            key = (d.year, d.month)
-            if key != prev:
-                body += T(cx, y1 + 22, d.strftime("%b"), 11, C["muted"], "middle")
-            prev = key
-
-    return svg_doc(w, h, "Commits per week, stacked by contributor", body, defs)
+    body += T(28, 34, "WEEKLY ACTIVITY", 11, C["muted"], bold=True, extra='letter-spacing="2"')
+    body += T(W - 28, 34, f"{fmt(sum(c for _, c in weeks))} commits  ·  {len(weeks)} weeks", 12, C["muted"], "end")
+    body += T(28, 53, "Total commits across all current branches · UTC", 11, C["muted"])
+    for k in range(5):
+        value = step * k
+        y = Y(value)
+        body += f'<line x1="{x0}" x2="{x1}" y1="{y:.1f}" y2="{y:.1f}" stroke="{C["line"]}" stroke-opacity=".65"/>'
+        body += T(x0 - 12, y + 4, value, 10, C["muted"], "end")
+    points = [(X(i), Y(count)) for i, (_, count) in enumerate(weeks)]
+    defs = f'<linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="{C["accent"]}" stop-opacity=".28"/><stop offset="1" stop-color="{C["accent"]}" stop-opacity="0"/></linearGradient>'
+    if points:
+        coords = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+        body += f'<polygon points="{x0},{y1} {coords} {points[-1][0]:.1f},{y1}" fill="url(#activityFill)"/>'
+        body += f'<polyline points="{coords}" fill="none" stroke="{C["accent"]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'
+        for i, ((date, count), (x, y)) in enumerate(zip(weeks, points)):
+            body += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="{C["accent"]}"><title>Week of {date}: {count} commits</title></circle>'
+        indices = sorted(set([0, len(weeks)//4, len(weeks)//2, 3*len(weeks)//4, len(weeks)-1]))
+        for i in indices:
+            body += T(X(i), y1 + 22, weeks[i][0].strftime("%d %b"), 10, C["muted"], "middle")
+    return svg_doc(w, h, "Weekly commits line chart", body, defs)
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# SVG: punch card (weekday x hour)
-# ──────────────────────────────────────────────────────────────────────────────
+def svg_daily_podium(ctx):
+    """Three top contributors by UTC-day commits; ties broken by login."""
+    ranked = sorted(ctx["daily_commits"].items(), key=lambda kv: (-kv[1], kv[0].casefold()))[:3]
+    w, h = W, 340
+    body = panel(w, h)
+    body += T(28, 34, "DAILY PODIUM", 11, C["muted"], bold=True, extra='letter-spacing="2"')
+    body += T(w - 28, 34, ctx["today"] + " · UTC", 12, C["muted"], "end")
+    if not ranked:
+        body += T(w/2, 170, "No commits yet today", 20, C["muted"], "middle")
+        return svg_doc(w, h, "Daily commits podium", body)
+    # Visual order: silver, gold, bronze. Empty places are intentionally omitted.
+    slots = [(1, 104, 164, C["silver"]), (0, 350, 126, C["gold"]), (2, 596, 192, C["bronze"])]
+    for rank_index, x, top, color in slots:
+        if rank_index >= len(ranked):
+            continue
+        name, count = ranked[rank_index]
+        bw, bottom = 200, 298
+        cx = x + bw/2
+        body += f'<rect x="{x}" y="{top}" width="{bw}" height="{bottom-top}" rx="14" fill="{C["panel2"]}" stroke="{color}" stroke-opacity=".65"/>'
+        body += f'<rect x="{x}" y="{top}" width="{bw}" height="4" rx="2" fill="{color}"/>'
+        body += f'<circle cx="{cx}" cy="{top-42}" r="19" fill="{color}" fill-opacity=".18" stroke="{color}"/>'
+        body += T(cx, top-36, initials(name), 12, color, "middle", bold=True)
+        body += T(cx, top-12, trunc(name, 24), 13, C["text"], "middle", bold=True)
+        body += T(cx, top+40, f"#{rank_index+1}", 29, color, "middle", bold=True)
+        body += T(cx, top+66, f"{count} {'commit' if count == 1 else 'commits'}", 13, C["text"], "middle")
+        body += T(cx, top+86, f"+{fmt(ctx['daily_added'].get(name, 0))}  /  −{fmt(ctx['daily_deleted'].get(name, 0))}", 11, C["muted"], "middle")
+    return svg_doc(w, h, "Daily commits podium", body)
+
 
 
 def svg_punchcard(ctx):
@@ -941,6 +1037,42 @@ def svg_matrix(ctx):
 # ──────────────────────────────────────────────────────────────────────────────
 
 
+def svg_calendar(ctx):
+    """A compact 26-week calendar; UTC matches the daily leaderboard."""
+    days = ctx["days"]
+    today = datetime.now(timezone.utc).date()
+    first = min((d for d in days if d <= today), default=today)
+    n = min(26, max(16, (today - first).days // 7 + 2))
+    monday = today - timedelta(days=today.weekday())
+    start = monday - timedelta(weeks=n - 1)
+    x0, top, cell, row = 62, 70, (W - 94) / n, 23
+    h = 260
+    body = panel(W, h)
+    body += T(28, 31, "COMMIT CALENDAR", 11, C["muted"], bold=True, extra='letter-spacing="2"')
+    body += T(W - 28, 31, "UTC · current branches", 11, C["muted"], anchor="end")
+    max_count = max((v for d, v in days.items() if start <= d <= today), default=1) or 1
+    for row_index, label in ((0, "M"), (2, "W"), (4, "F"), (6, "S")):
+        body += T(36, top + row_index * row + 12, label, 10, C["muted"], anchor="middle")
+    prev_month = None
+    for col in range(n):
+        week = start + timedelta(weeks=col)
+        x = x0 + col * cell
+        if week.month != prev_month:
+            body += T(x, 55, week.strftime("%b"), 10, C["muted"])
+            prev_month = week.month
+        for day in range(7):
+            date = week + timedelta(days=day)
+            if date > today:
+                continue
+            count = days.get(date, 0)
+            color = C["panel2"] if not count else C["good"]
+            op = 1 if not count else 0.25 + 0.75 * math.sqrt(count / max_count)
+            body += (f'<rect x="{x:.1f}" y="{top + day * row}" width="{cell - 4:.1f}" height="18" rx="4" '
+                     f'fill="{color}" fill-opacity="{op:.2f}"><title>{date}: {count} commits</title></rect>')
+    body += T(28, 248, "Darker = fewer commits", 10, C["muted"])
+    return svg_doc(W, h, "UTC commit calendar", body)
+
+
 def svg_repos(ctx):
     gap = 20
     cw = (W - gap) / 2
@@ -957,10 +1089,11 @@ def svg_repos(ctx):
     defs, body = "", ""
     for i, repo in enumerate(REPOS):
         meta = REPO_META.get(repo, {"language": "–", "desc": ""})
-        x = (i % 2) * (cw + gap)
+        cw = W if i == len(REPOS) - 1 and len(REPOS) % 2 else (W - gap) / 2
+        x = (i % 2) * ((W - gap) / 2 + gap)
         y = (i // 2) * (ch + gap)
         lang = meta["language"]
-        lcol = LANG_COLORS.get(lang, C["accent"])
+        lcol = LANG_COLORS.get(lang, C["muted"] if lang in ("–", "", None) else C["accent"])
         total = ctx["repo_totals"].get(repo, 0)
         desc = textwrap.wrap(meta["desc"].replace("`", ""), 60) or [""]
         if len(desc) > 2:
@@ -983,8 +1116,8 @@ def svg_repos(ctx):
         inner = (
             f'<rect x=".5" y=".5" width="{cw - 1:.1f}" height="{ch - 1}" rx="16" fill="{C["panel"]}" stroke="{C["line"]}"/>'
             f'<circle cx="26" cy="30" r="5" fill="{lcol}"/>'
-            + T(38, 34, lang, 12, C["muted"])
-            + T(cw - 20, 34, f"{total} commits", 12, C["muted"], "end")
+            + T(38, 34, "no language data" if lang in ("–", "", None) else lang, 12, C["muted"])
+            + T(cw - 20, 34, f"{total} {'commit' if total == 1 else 'commits'}", 12, C["muted"], "end")
             + T(20, 62, trunc(repo, 26), 18, C["text"], bold=True, mono=True)
         )
         for k, line in enumerate(desc):
@@ -1009,9 +1142,15 @@ def svg_repos(ctx):
                 sx += sw
             inner += "</g></g>"
 
+        series = [ctx["repo_weeks"].get(repo, {}).get(week_of(now) - timedelta(weeks=k), 0) for k in reversed(range(8))]
+        peak = max(series) or 1
+        for k, value in enumerate(series):
+            bh = max(2, 14 * value / peak)
+            inner += f'<rect x="{cw - 93 + k * 9:.1f}" y="{ch - 13 - bh:.1f}" width="6" height="{bh:.1f}" rx="2" fill="{C["accent"] if value else C["line"]}"/>'
         inner += pulse + f'<circle cx="26" cy="{ch - 18}" r="3.5" fill="{dot}"/>' + T(36, ch - 14, last_txt, 11.5, C["muted"])
         body += f'<g transform="translate({x:.1f},{y:.1f})">{fu(inner, i * 0.08)}</g>'
 
+    body += f'<rect x="0" y="{legend_top - 7}" width="{W}" height="{h - legend_top + 7}" rx="10" fill="{C["panel"]}"/>'
     body += fu(f'<g transform="translate(0,{legend_top})">{legend}</g>', 0.6)
     return svg_doc(W, h, "Repositories", body, defs)
 
@@ -1099,11 +1238,13 @@ def build_readme(ctx, rev):
 
 ## Activity
 
-{img("activity.svg", "Commits per week, stacked by contributor")}
+{img("activity.svg", "Weekly commits line chart")}
+
+{img("calendar.svg", "UTC commit calendar")}
 
 ## Repositories
 
-Public repositories belonging to this organization are discovered automatically.
+Public repositories belonging to this organization are discovered automatically, excluding the .github profile repository. Commits on all current branches are counted once per repository; deleted branches and external forks are excluded.
 
 {img("repos.svg", "Repository overview")}
 
@@ -1111,7 +1252,9 @@ Public repositories belonging to this organization are discovered automatically.
 
 ## Daily leaderboard
 
-UTC day: {ctx["today"]}. Ranked by commits; lines exclude the bundled Azure theme.
+{img("daily-podium.svg", "Today’s top three contributors by commits")}
+
+UTC day: {ctx["today"]}. Ranked by commits; added/deleted figures are historical changes, not current source lines, and exclude the bundled Azure theme.
 Updated every 6 hours. Commit author dates and first-parent diffs are used.
 
 {daily}
@@ -1121,7 +1264,9 @@ Updated every 6 hours. Commit author dates and first-parent diffs are used.
 
 <br>
 
-Line counts exclude `azure.tcl` and `theme/` in TKinter-application; counts are based on commit diffs, not unique lines of code.
+**Current source lines:** {fmt(ctx["source_lines"]) if ctx.get("source_lines") is not None else "not calculated"} nonblank lines in recognized source files on the public repositories’ default branches. This includes comments, counts each file location, and excludes the `.github` repo, Azure theme files, common dependency/build/generated folders, minified files, binaries, non-UTF-8 files and files over 1 MB.
+
+**Added / Deleted / Net below are historical commit changes**, not the current source-line count. They exclude `azure.tcl` and `theme/` in TKinter-application and can include repeated edits and merge diffs.
 
 {lb}
 {mt}
@@ -1168,6 +1313,8 @@ def render_all(ctx, use_avatars=True):
         "stats.svg": svg_stats(ctx),
         "leaderboard.svg": svg_leaderboard(ctx, avatars),
         "activity.svg": svg_activity(ctx),
+        "daily-podium.svg": svg_daily_podium(ctx),
+        "calendar.svg": svg_calendar(ctx),
         "repos.svg": svg_repos(ctx),
     }
     rev = hashlib.sha1("".join(files[k] for k in sorted(files)).encode()).hexdigest()[:8]
@@ -1210,8 +1357,10 @@ def main():
         ASSETS_DIR = os.path.join(args.out, "assets")
 
     daily_lines = {}
+    source_lines = 0
     if args.demo:
         repo_commits, line_stats = demo_data()
+        source_lines = 184  # synthetic example, not an actual repository count
     else:
         repo_commits, line_stats = {}, {}
         try:
@@ -1221,6 +1370,9 @@ def main():
                 commits = [] if REPO_META[repo]["empty"] else get_commits(repo)
                 repo_commits[repo] = commits
                 print(f"   {len(commits)} commits")
+                repo_source = count_current_source(repo)
+                source_lines += repo_source
+                print(f"   {repo_source} current nonblank source lines")
                 ls, daily_ls = get_line_stats(repo)
                 line_stats[repo] = ls
                 daily_lines[repo] = daily_ls
@@ -1232,6 +1384,7 @@ def main():
             sys.exit("❌ Got zero commits from every repo (wrong org/token/permissions?). Not overwriting the README.")
 
     ctx = analyse(repo_commits, line_stats, daily_lines)
+    ctx["source_lines"] = source_lines
     render_all(ctx, use_avatars=not args.no_avatars)
 
     print("\n🏆 Leaderboard:")
