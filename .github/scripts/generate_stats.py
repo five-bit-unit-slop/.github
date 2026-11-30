@@ -853,38 +853,55 @@ def legend_flow(items, x=0.0, y=0, max_w=W - 56, step=22):
 
 
 def svg_activity(ctx):
-    """Weekly total commits as a line chart; all weeks are UTC."""
-    weeks = ctx["weeks"]
-    w, h = W, 300
-    x0, x1, y0, y1 = 65, W - 36, 77, 235
-    peak = max((count for _, count in weeks), default=0)
-    step, ymax = nice_axis(peak or 1)
-    ymax = max(ymax, 1)
+    """Daily UTC commits for the most recent 28 days, including today."""
+    today = datetime.now(timezone.utc).date()
+    dates = [today - timedelta(days=i) for i in range(27, -1, -1)]
+    counts = [ctx["days"].get(date, 0) for date in dates]
+    w, h = W, 370
+    x0, x1, y0, y1 = 62, W - 38, 127, 273
+    step, ymax = nice_axis(max(counts, default=0) or 1)
     def X(i):
-        return x0 + (x1 - x0) * i / max(1, len(weeks) - 1)
+        return x0 + (x1 - x0) * i / 27
     def Y(value):
         return y1 - (y1 - y0) * value / ymax
     body = panel(w, h)
-    body += T(28, 34, "WEEKLY ACTIVITY", 11, C["muted"], bold=True, extra='letter-spacing="2"')
-    body += T(W - 28, 34, f"{fmt(sum(c for _, c in weeks))} commits  ·  {len(weeks)} weeks", 12, C["muted"], "end")
-    body += T(28, 53, "Total commits across all current branches · UTC", 11, C["muted"])
+    body += T(28, 32, "ACTIVITY  /  LAST 28 DAYS", 11, C["accent"], bold=True, extra='letter-spacing="2"')
+    body += T(28, 56, f"{dates[0].strftime('%d %b')} – {dates[-1].strftime('%d %b %Y')}  ·  UTC", 12, C["muted"])
+    metrics = [("TOTAL", fmt(sum(counts)), C["text"]), ("DAILY AVG", f"{sum(counts)/28:.1f}", C["text"]), ("BEST DAY", str(max(counts)), C["good"])]
+    for i, (label, value, col) in enumerate(metrics):
+        x = W - 335 + i * 105
+        body += f'<rect x="{x}" y="18" width="94" height="54" rx="10" fill="{C["panel2"]}" stroke="{C["line"]}"/>'
+        body += T(x + 10, 34, label, 8, C["muted"], bold=True, extra='letter-spacing="1"')
+        body += T(x + 10, 60, value, 20, col, bold=True)
+    for week in range(4):
+        start = max(x0 - 13, X(week*7) - 13)
+        end = min(x1 + 13, X(week*7 + 6) + 13)
+        body += f'<rect x="{start:.1f}" y="{y0-14}" width="{end-start:.1f}" height="{y1-y0+27}" rx="9" fill="{C["panel2"]}" fill-opacity="{.38 if week%2==0 else .16}"/>'
+        body += T((start + end)/2, y0 - 24, f"WEEK {week+1}", 8, C["muted"], "middle", bold=True, extra='letter-spacing="1"')
     for k in range(5):
         value = step * k
         y = Y(value)
         body += f'<line x1="{x0}" x2="{x1}" y1="{y:.1f}" y2="{y:.1f}" stroke="{C["line"]}" stroke-opacity=".65"/>'
-        body += T(x0 - 12, y + 4, value, 10, C["muted"], "end")
-    points = [(X(i), Y(count)) for i, (_, count) in enumerate(weeks)]
-    defs = f'<linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="{C["accent"]}" stop-opacity=".28"/><stop offset="1" stop-color="{C["accent"]}" stop-opacity="0"/></linearGradient>'
-    if points:
-        coords = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
-        body += f'<polygon points="{x0},{y1} {coords} {points[-1][0]:.1f},{y1}" fill="url(#activityFill)"/>'
-        body += f'<polyline points="{coords}" fill="none" stroke="{C["accent"]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'
-        for i, ((date, count), (x, y)) in enumerate(zip(weeks, points)):
-            body += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="{C["accent"]}"><title>Week of {date}: {count} commits</title></circle>'
-        indices = sorted(set([0, len(weeks)//4, len(weeks)//2, 3*len(weeks)//4, len(weeks)-1]))
-        for i in indices:
-            body += T(X(i), y1 + 22, weeks[i][0].strftime("%d %b"), 10, C["muted"], "middle")
-    return svg_doc(w, h, "Weekly commits line chart", body, defs)
+        body += T(x0 - 12, y + 4, f"{value:g}", 10, C["muted"], "end")
+    points = [(X(i), Y(count)) for i, count in enumerate(counts)]
+    # Smooth horizontal tangents avoid overshooting between observed counts.
+    path = f"M{points[0][0]:.2f},{points[0][1]:.2f}"
+    for (x_prev, y_prev), (x, y) in zip(points, points[1:]):
+        mid = (x_prev + x) / 2
+        path += f" C{mid:.2f},{y_prev:.2f} {mid:.2f},{y:.2f} {x:.2f},{y:.2f}"
+    fill_path = path + f" L{x1:.2f},{y1:.2f} L{x0:.2f},{y1:.2f} Z"
+    defs = f'<linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="{C["accent"]}" stop-opacity=".35"/><stop offset="1" stop-color="{C["accent"]}" stop-opacity="0"/></linearGradient>'
+    body += f'<path d="{fill_path}" fill="url(#activityFill)"/>'
+    body += f'<path d="{path}" fill="none" stroke="{C["accent"]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'
+    for i, (date, count) in enumerate(zip(dates, counts)):
+        x, y = points[i]
+        color = C["good"] if date == today else C["accent"]
+        body += f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{5 if date == today else 3}" fill="{color}" stroke="{C["panel"]}" stroke-width="1.5"><title>{date.isoformat()}: {count} {"commit" if count == 1 else "commits"}</title></circle>'
+        body += T(x, y1 + 20, date.strftime("%a")[0], 9, C["muted"], "middle")
+        body += T(x, y1 + 36, date.strftime("%d"), 10, C["good"] if date == today else C["muted"], "middle", bold=date == today)
+    body += T(28, 348, "WEEKDAY / DATE", 9, C["muted"], bold=True, extra='letter-spacing="1"')
+    body += T(w - 28, 348, "●  TODAY", 9, C["good"], "end", bold=True, extra='letter-spacing="1"')
+    return svg_doc(w, h, "Daily commits over the last 28 days, UTC", body, defs)
 
 
 def svg_daily_podium(ctx, avatars=None):
@@ -1247,7 +1264,7 @@ def build_readme(ctx, rev):
 
 ## Activity
 
-{img("activity.svg", "Weekly commits line chart")}
+{img("activity.svg", "Daily commits over the last 28 days, UTC")}
 
 {img("calendar.svg", "UTC commit calendar")}
 
