@@ -87,7 +87,7 @@ REPO_META = {
         "desc": "Azure Functions SQL bridge (41 tests, idempotent inserts)",
     },
     "TKinter-application": {
-        "language": "Tcl / Python",
+        "language": "Python",
         "desc": "Python Tkinter desktop login/dashboard prototype",
     },
     "DMZ": {
