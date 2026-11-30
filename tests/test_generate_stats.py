@@ -1,0 +1,61 @@
+import importlib.util
+from datetime import datetime, timezone
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('stats', Path(__file__).parents[1] / '.github/scripts/generate_stats.py')
+s = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(s)
+
+class StatsTests(unittest.TestCase):
+    def setUp(self):
+        s.REPOS.clear()
+        s.REPO_META.clear()
+        s.COMMIT_REFS.clear()
+
+    def test_discover_only_public_org_repos_and_language(self):
+        def fake(path, **kwargs):
+            if path.startswith('/orgs/'):
+                return [dict(name='new', private=False, owner={'login': s.ORG}, description='A repo', size=1),
+                        dict(name='secret', private=True, owner={'login': s.ORG}),
+                        dict(name='foreign', private=False, owner={'login': 'other'})]
+            return {'Python': 100}
+        with patch.object(s, 'fetch', side_effect=fake):
+            self.assertEqual(s.discover_repos(), ['new'])
+            self.assertEqual(s.REPO_META['new']['language'], 'Python')
+
+    def test_lines_ignore_theme_and_previous_filename_and_count_today(self):
+        now = datetime.now(timezone.utc)
+        s.COMMIT_REFS['TKinter-application'] = [('abc', 'alex', now)]
+        files = [dict(filename='main.py', additions=5, deletions=2),
+                 dict(filename='azure.tcl', additions=30, deletions=0),
+                 dict(filename='theme/light.tcl', additions=200, deletions=0),
+                 dict(filename='elsewhere.tcl', previous_filename='theme/dark.tcl', additions=9, deletions=1)]
+        with patch.object(s, 'fetch', return_value={'files': files}):
+            total, daily = s.get_line_stats('TKinter-application')
+        self.assertEqual(total['alex'], {'added': 5, 'deleted': 2})
+        self.assertEqual(daily['alex'], total['alex'])
+        self.assertFalse(s.excluded_file('another-repo', 'azure.tcl'))
+
+    def test_commit_file_pagination(self):
+        s.COMMIT_REFS['repo'] = [('abc', 'alex', datetime.now(timezone.utc))]
+        pages = [{'files': [dict(filename=f'{i}.py', additions=1, deletions=0) for i in range(100)]},
+                 {'files': [dict(filename='end.py', additions=2, deletions=1)]}]
+        with patch.object(s, 'fetch', side_effect=pages):
+            total, _ = s.get_line_stats('repo')
+        self.assertEqual(total['alex'], {'added': 102, 'deleted': 1})
+
+    def test_daily_leaderboard_replaces_old_section(self):
+        s.REPOS[:] = ['new']
+        now = datetime.now(timezone.utc)
+        ctx = s.analyse({'new': [('alex', now), ('alex', now), ('sam', now)]}, {},
+                        {'new': {'alex': {'added': 7, 'deleted': 3}}})
+        md = s.build_readme(ctx, 'test')
+        self.assertIn('## Daily leaderboard', md)
+        self.assertIn('| 1 | alex | 2 | 7 | 3 |', md)
+        self.assertNotIn('More charts: when we commit', md)
+        self.assertIn('`new`', md)
+
+if __name__ == '__main__':
+    unittest.main()

@@ -20,7 +20,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -32,6 +32,9 @@ jobs:
 
       - name: Install dependencies
         run: pip install requests
+
+      - name: Run stats tests
+        run: python -m unittest discover -s tests -v
 
       - name: Generate stats README
         env:

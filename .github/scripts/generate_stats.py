@@ -4,7 +4,7 @@ five-bit-unit-slop — contributor stats README generator            V2.3.0
 
 Pulls commit data from the GitHub REST API and renders a dashboard-style
 README out of generated SVG files (banner, stat tiles, leaderboard, stacked
-weekly activity, repo cards; punch card + heatmap tucked into a collapsible section)
+weekly activity, repo cards), with a daily leaderboard
 + an AI disclosure section. All SVGs animate on load (CSS only, no JS) and respect
 prefers-reduced-motion.
 
@@ -14,7 +14,7 @@ Env:
   GITHUB_ORG      default: five-bit-unit-slop
   README_PATH     default: profile/README.md    (org profile page of the .github repo)
   ASSETS_DIR      default: <dir of README>/assets  (-> profile/assets)
-  STATS_TZ        timezone for the punch card, default: Europe/Amsterdam (falls back to UTC)
+  STATS_TZ        timezone for activity analysis, default: Europe/Amsterdam (falls back to UTC)
   ASSET_BASE_URL  optional absolute URL prefix for the SVGs. In GitHub Actions
                   it is derived automatically (raw.githubusercontent.com/...).
 
@@ -45,7 +45,7 @@ from xml.sax.saxutils import escape
 
 import requests
 
-__version__ = "2.3.0"
+__version__ = "2.4.0"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Config
@@ -60,41 +60,10 @@ ASSETS_DIR = os.environ.get("ASSETS_DIR") or os.path.join(
 ASSET_BASE_URL = os.environ.get("ASSET_BASE_URL", "").rstrip("/")
 STATS_TZ = os.environ.get("STATS_TZ", "Europe/Amsterdam")
 
-REPOS = [
-    "Smart-System",
-    "PICO",
-    "MITM-server",
-    "Azure-DB-Bridge",
-    "TKinter-application",
-    "DMZ",
-]
-
-REPO_META = {
-    "Smart-System": {
-        "language": "Documentation",
-        "desc": "Smart home security — docs, architecture, threat model",
-    },
-    "PICO": {
-        "language": "Python",
-        "desc": "Raspberry Pi Pico W firmware (HC-SR501, laser, LDR, WiFi driver)",
-    },
-    "MITM-server": {
-        "language": "JavaScript",
-        "desc": "Cloudflare Worker MITM API + Hyperdrive → TiDB",
-    },
-    "Azure-DB-Bridge": {
-        "language": "JavaScript",
-        "desc": "Azure Functions SQL bridge (41 tests, idempotent inserts)",
-    },
-    "TKinter-application": {
-        "language": "Python",
-        "desc": "Python Tkinter desktop login/dashboard prototype",
-    },
-    "DMZ": {
-        "language": "Python",
-        "desc": "Raspberry Pi DMZ gateway (Flask, `/sensor`, `/health`)",
-    },
-}
+# Populated from GitHub each run; only public repos are published by default.
+REPOS = []
+REPO_META = {}
+COMMIT_REFS = defaultdict(list)
 
 # ── EDIT ME: this text is rendered verbatim at the bottom of the README. ──────
 # Keep it true. If other repos in the org use AI differently, say so here.
@@ -233,12 +202,40 @@ def parse_dt(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
+def discover_repos():
+    """Discover this org's public repos, including empty repos and forks.
+
+    Private repo details must not be published accidentally on a public profile.
+    """
+    repos = []
+    page = 1
+    while True:
+        data = fetch(f"/orgs/{quote(ORG, safe='')}/repos", params={"type": "public", "per_page": 100, "page": page})
+        if data is None:
+            raise RuntimeError("Cannot list organisation repositories")
+        repos.extend(r for r in data if not r.get("private") and (r.get("owner") or {}).get("login", "").lower() == ORG.lower())
+        if len(data) < 100:
+            break
+        page += 1
+    for r in repos:
+        name = r["name"]
+        # Languages endpoint uses Linguist and therefore honours .gitattributes.
+        langs = fetch(f"/repos/{ORG}/{name}/languages")
+        if langs is None:
+            raise RuntimeError(f"Cannot obtain languages for {name}")
+        language = max(langs, key=langs.get) if langs else "–"
+        REPO_META[name] = {"language": language, "desc": r.get("description") or "No description", "empty": r.get("size") == 0}
+    return sorted((r["name"] for r in repos), key=str.casefold)
+
+
 def get_commits(repo):
     """All commits of a repo as [(author_login, datetime_utc)]. Bots are skipped."""
     commits = []
     page = 1
     while True:
         data = fetch(f"/repos/{ORG}/{repo}/commits", params={"per_page": 100, "page": page})
+        if data is None:
+            raise RuntimeError(f"Could not fetch commits for {repo}")
         if not data:
             break
         for c in data:
@@ -249,26 +246,56 @@ def get_commits(repo):
             login = author.get("login") or git_author.get("name") or "unknown"
             when = parse_dt(git_author.get("date") or "1970-01-01T00:00:00Z")
             commits.append((login, when))
+            COMMIT_REFS[repo].append((c["sha"], login, when))
         if len(data) < 100:
             break
         page += 1
     return commits
 
 
+def excluded_file(repo, filename):
+    """Known vendored Azure theme paths, including historical deletions/renames.
+
+    This is deliberately scoped to this repository; .gitattributes only affects
+    Linguist and does not filter GitHub commit/contributor line statistics.
+    """
+    return repo.lower() == "tkinter-application" and (
+        filename == "azure.tcl" or filename.startswith("theme/")
+    )
+
+
 def get_line_stats(repo):
-    """login -> {added, deleted} from /stats/contributors ({} while GitHub computes)."""
-    data = fetch(f"/repos/{ORG}/{repo}/stats/contributors", retries=5)
-    if not data:
-        return {}
-    stats = {}
-    for entry in data:
-        login = (entry.get("author") or {}).get("login", "unknown")
-        weeks = entry.get("weeks", [])
-        stats[login] = {
-            "added": sum(w.get("a", 0) for w in weeks),
-            "deleted": sum(w.get("d", 0) for w in weeks),
-        }
-    return stats
+    """Count file-level changes per commit, excluding the vendored Azure theme.
+
+    GitHub reports diffs against the first parent for merges, binary files as
+    zero lines, and at most 3,000 files per commit. Abort rather than publish
+    silently truncated results. Paginate because one page can have 300 files.
+    """
+    stats = defaultdict(lambda: {"added": 0, "deleted": 0})
+    daily = defaultdict(lambda: {"added": 0, "deleted": 0})
+    today = datetime.now(timezone.utc).date()
+    for sha, login, when in COMMIT_REFS[repo]:
+        page = 1
+        while True:
+            data = fetch(f"/repos/{ORG}/{repo}/commits/{sha}", params={"per_page": 100, "page": page})
+            if data is None or "files" not in data:
+                raise RuntimeError(f"Missing file stats for {repo}@{sha}")
+            files = data["files"]
+            for f in files:
+                # Avoid attributing a rename into or out of the theme to a person.
+                if excluded_file(repo, f["filename"]) or excluded_file(repo, f.get("previous_filename", "")):
+                    continue
+                for key, api_key in (("added", "additions"), ("deleted", "deletions")):
+                    value = f.get(api_key, 0)
+                    stats[login][key] += value
+                    if when.astimezone(timezone.utc).date() == today:
+                        daily[login][key] += value
+            if len(files) < 100:
+                break
+            if page >= 30:
+                raise RuntimeError(f"Commit {repo}@{sha} reached GitHub's 3,000-file limit")
+            page += 1
+    return dict(stats), dict(daily)
 
 
 _AVATAR_CACHE = {}
@@ -296,14 +323,9 @@ def get_avatar(login):
 
 
 def demo_data():
-    matrix = {
-        "Smart-System": {"E-VDV-HU": 48, "Xx-superIvar-xX": 5, "midas735": 2, "rrrahman030": 3, "User-HU-D": 1},
-        "PICO": {"E-VDV-HU": 16, "Xx-superIvar-xX": 10},
-        "MITM-server": {"E-VDV-HU": 90},
-        "Azure-DB-Bridge": {"E-VDV-HU": 13},
-        "TKinter-application": {"E-VDV-HU": 13, "Xx-superIvar-xX": 1, "midas735": 7},
-        "DMZ": {"E-VDV-HU": 2},
-    }
+    matrix = {"demo-project": {"alex": 12, "sam": 5}, "another-project": {"sam": 3}}
+    REPOS[:] = list(matrix)
+    REPO_META.update({r: {"language": "Python", "desc": "Demo repository"} for r in REPOS})
     rng = random.Random(42)
     now = datetime.now(timezone.utc)
     repo_commits = {}
@@ -314,14 +336,7 @@ def demo_data():
                 days = int(rng.triangular(0, 75, 6))
                 lst.append((login, now - timedelta(days=days, hours=rng.randint(0, 23))))
         repo_commits[repo] = lst
-    line_stats = {
-        "Smart-System": {
-            "E-VDV-HU": {"added": 14657, "deleted": 7059},
-            "midas735": {"added": 605, "deleted": 51},
-            "Xx-superIvar-xX": {"added": 87, "deleted": 22},
-            "rrrahman030": {"added": 4, "deleted": 0},
-        }
-    }
+    line_stats = {"demo-project": {"alex": {"added": 120, "deleted": 25}, "sam": {"added": 50, "deleted": 8}}}
     return repo_commits, line_stats
 
 
@@ -370,7 +385,7 @@ def build_weekly(dates, max_weeks=40, min_weeks=6):
     return weeks
 
 
-def analyse(repo_commits, line_stats):
+def analyse(repo_commits, line_stats, daily_lines=None):
     by_person = Counter()
     repo_rows = defaultdict(dict)
     person_repos = defaultdict(set)
@@ -401,6 +416,13 @@ def analyse(repo_commits, line_stats):
     color = {p: PERSON_COLORS[i % len(PERSON_COLORS)] for i, p in enumerate(people)}
 
     now = datetime.now(timezone.utc)
+    today = now.date()
+    daily_commits = Counter(login for login, when in stamps if when.astimezone(timezone.utc).date() == today)
+    daily_added, daily_deleted = Counter(), Counter()
+    for stats in (daily_lines or {}).values():
+        for login, values in stats.items():
+            daily_added[login] += values["added"]
+            daily_deleted[login] += values["deleted"]
     total = sum(by_person.values())
     first = min(dates) if dates else now
     span_weeks = max(1.0, (now - first).days / 7)
@@ -414,6 +436,10 @@ def analyse(repo_commits, line_stats):
         punch[(loc.weekday(), loc.hour)] += 1
 
     return {
+        "daily_commits": daily_commits,
+        "daily_added": daily_added,
+        "daily_deleted": daily_deleted,
+        "today": today.isoformat(),
         "weeks_by": weeks_by,
         "punch": punch,
         "tz_label": tz_label,
@@ -1047,6 +1073,12 @@ def build_readme(ctx, rev):
         cells = [str(ctx["repo_rows"].get(repo, {}).get(n, 0) or "–") for n in names]
         mt += f"| {repo} | " + " | ".join(cells) + f" | **{ctx['repo_totals'].get(repo, 0)}** |\n"
 
+    daily = "| # | Contributor | Commits | Added | Deleted |\n|:-:|---|--:|--:|--:|\n"
+    for i, (name, count) in enumerate(sorted(ctx["daily_commits"].items(), key=lambda x: (-x[1], x[0].lower())), 1):
+        daily += f"| {i} | {esc(name)} | {count} | {ctx['daily_added'][name]:,} | {ctx['daily_deleted'][name]:,} |\n"
+    if not ctx["daily_commits"]:
+        daily += "| – | No commits today | 0 | 0 | 0 |\n"
+
     links = " · ".join(f"[`{r}`](https://github.com/{ORG}/{r})" for r in REPOS)
 
     return f"""<div align="center">
@@ -1071,27 +1103,25 @@ def build_readme(ctx, rev):
 
 ## Repositories
 
+Public repositories belonging to this organization are discovered automatically.
+
 {img("repos.svg", "Repository overview")}
 
 {links}
 
-<details>
-<summary>More charts: when we commit, who built what</summary>
+## Daily leaderboard
 
-<br>
+UTC day: {ctx["today"]}. Ranked by commits; lines exclude the bundled Azure theme.
+Updated every 6 hours. Commit author dates and first-parent diffs are used.
 
-{img("punchcard.svg", "Commits by weekday and hour")}
-
-<br>
-
-{img("matrix.svg", "Contribution heatmap per repository and contributor")}
-
-</details>
+{daily}
 
 <details>
 <summary>Raw numbers (text version of the charts above)</summary>
 
 <br>
+
+Line counts exclude `azure.tcl` and `theme/` in TKinter-application; counts are based on commit diffs, not unique lines of code.
 
 {lb}
 {mt}
@@ -1138,8 +1168,6 @@ def render_all(ctx, use_avatars=True):
         "stats.svg": svg_stats(ctx),
         "leaderboard.svg": svg_leaderboard(ctx, avatars),
         "activity.svg": svg_activity(ctx),
-        "punchcard.svg": svg_punchcard(ctx),
-        "matrix.svg": svg_matrix(ctx),
         "repos.svg": svg_repos(ctx),
     }
     rev = hashlib.sha1("".join(files[k] for k in sorted(files)).encode()).hexdigest()[:8]
@@ -1181,26 +1209,29 @@ def main():
         README_PATH = os.path.join(args.out, "README.md")
         ASSETS_DIR = os.path.join(args.out, "assets")
 
+    daily_lines = {}
     if args.demo:
         repo_commits, line_stats = demo_data()
     else:
         repo_commits, line_stats = {}, {}
         try:
+            REPOS[:] = discover_repos()
             for repo in REPOS:
                 print(f"🔍 Fetching {repo}...")
-                commits = get_commits(repo)
+                commits = [] if REPO_META[repo]["empty"] else get_commits(repo)
                 repo_commits[repo] = commits
                 print(f"   {len(commits)} commits")
-                ls = get_line_stats(repo)
+                ls, daily_ls = get_line_stats(repo)
                 line_stats[repo] = ls
+                daily_lines[repo] = daily_ls
                 print(f"   line stats: {'yes' if ls else 'pending'}")
-        except RateLimited as e:
-            sys.exit(f"❌ Rate limited on {e}. Not writing partial stats.")
+        except (RateLimited, RuntimeError, requests.RequestException) as e:
+            sys.exit(f"❌ Failed to collect complete stats: {e}. Not writing partial stats.")
 
         if not any(repo_commits.values()):
             sys.exit("❌ Got zero commits from every repo (wrong org/token/permissions?). Not overwriting the README.")
 
-    ctx = analyse(repo_commits, line_stats)
+    ctx = analyse(repo_commits, line_stats, daily_lines)
     render_all(ctx, use_avatars=not args.no_avatars)
 
     print("\n🏆 Leaderboard:")
