@@ -213,7 +213,7 @@ def discover_repos():
         data = fetch(f"/orgs/{quote(ORG, safe='')}/repos", params={"type": "public", "per_page": 100, "page": page})
         if data is None:
             raise RuntimeError("Cannot list organisation repositories")
-        repos.extend(r for r in data if not r.get("private") and (r.get("owner") or {}).get("login", "").lower() == ORG.lower())
+        repos.extend(r for r in data if not r.get("private") and r.get("name", "").lower() != ".github" and (r.get("owner") or {}).get("login", "").lower() == ORG.lower())
         if len(data) < 100:
             break
         page += 1
@@ -763,92 +763,68 @@ def legend_flow(items, x=0.0, y=0, max_w=W - 56, step=22):
 
 
 def svg_activity(ctx):
-    weeks, wb = ctx["weeks"], ctx["weeks_by"]
-    n = len(weeks)
-    w, h = W, 280
-    x0, x1, y0, y1 = 56, W - 28, 96, h - 50
-    peak = max(c for _, c in weeks) or 1
-    step, ymax = nice_axis(peak)
-    slot = (x1 - x0) / n
-    bw = min(56.0, slot * 0.62)
-    order = [(p, ctx["color"][p]) for p in ctx["people"]]
-    if any("others" in c for c in wb.values()):
-        order.append(("others", OTHERS_COLOR))
-
-    def Y(c):
-        return y1 - (c / ymax) * (y1 - y0)
-
-    total = sum(c for _, c in weeks)
+    """Weekly total commits as a line chart; all weeks are UTC."""
+    weeks = ctx["weeks"]
+    w, h = W, 300
+    x0, x1, y0, y1 = 65, W - 36, 77, 235
+    peak = max((count for _, count in weeks), default=0)
+    step, ymax = nice_axis(peak or 1)
+    ymax = max(ymax, 1)
+    def X(i):
+        return x0 + (x1 - x0) * i / max(1, len(weeks) - 1)
+    def Y(value):
+        return y1 - (y1 - y0) * value / ymax
     body = panel(w, h)
-    body += T(28, 38, "COMMITS PER WEEK", 11, C["muted"], bold=True, extra='letter-spacing="2"')
-    body += T(w - 28, 38, f"last {n} weeks  ·  {fmt(total)} commits", 12, C["muted"], "end")
-    leg, _ = legend_flow(order, x=28, y=50, max_w=w - 56)
-    body += leg
-
-    grid = ""
-    for k in (0, 2, 4):  # fewer gridlines = calmer chart
-        v = k * step
-        y = Y(v)
-        grid += f'<line x1="{x0}" x2="{x1}" y1="{y:.1f}" y2="{y:.1f}" stroke="{C["line"]}" stroke-opacity="{.9 if k == 0 else .35}"/>'
-        grid += T(x0 - 10, y + 4, v, 11, C["muted"], "end")
-    body += fu(grid, 0.0)
-    # Average only complete weeks, never the currently running week.
-    completed = [count for _, count in weeks[:-1]]
-    if completed:
-        average = sum(completed) / len(completed)
-        y = Y(average)
-        body += f'<line x1="{x0}" x2="{x1}" y1="{y:.1f}" y2="{y:.1f}" stroke="{C["gold"]}" stroke-opacity=".7" stroke-dasharray="5 5"><title>Completed-week average: {average:.1f}</title></line>'
-
-    defs = ""
-    pi = max(range(n), key=lambda i: weeks[i][1])
-    show_dates = slot >= 46
-    prev = None
-    label_delay = n * 0.05 + 0.25
-    for i, (d, cnt) in enumerate(weeks):
-        cx = x0 + i * slot + slot / 2
-        bx = cx - bw / 2
-        last = i == n - 1
-        if cnt:
-            top = Y(cnt)
-            defs += f'<clipPath id="wk{i}"><rect x="{bx:.1f}" y="{top:.1f}" width="{bw:.1f}" height="{y1 - top + 8:.1f}" rx="5"/></clipPath>'
-            seg, yy = "", y1
-            for name, col in order:
-                c = wb.get(d, {}).get(name, 0)
-                if not c:
-                    continue
-                sh = (c / ymax) * (y1 - y0)
-                yy -= sh
-                seg += f'<rect x="{bx:.1f}" y="{yy:.1f}" width="{bw:.1f}" height="{sh + 0.6:.1f}" fill="{col}"/>'
-            body += f'<g class="rise" style="animation-delay:{i * 0.05:.2f}s"><g clip-path="url(#wk{i})">{seg}</g></g>'
-            if last:  # the running week breathes
-                body += (
-                    f'<g clip-path="url(#wk{i})"><rect class="breathe" x="{bx:.1f}" y="{top:.1f}" '
-                    f'width="{bw:.1f}" height="{y1 - top:.1f}" fill="#fff"/></g>'
-                )
-            if i == pi or last:
-                body += (
-                    f'<g class="pop" style="animation-delay:{label_delay:.2f}s">'
-                    + T(cx, top - 7, cnt, 12, C["gold"] if i == pi else C["good"], "middle", bold=True)
-                    + "</g>"
-                )
-        else:
-            body += f'<rect x="{bx:.1f}" y="{y1 - 2}" width="{bw:.1f}" height="2" rx="1" fill="{C["line"]}"/>'
-
-        if show_dates or last:
-            lab = "this week" if last else f"{d.strftime('%b')} {d.day}"
-            body += T(cx, y1 + 22, lab, 11, C["good"] if last else C["muted"], "middle", bold=last)
-        else:
-            key = (d.year, d.month)
-            if key != prev:
-                body += T(cx, y1 + 22, d.strftime("%b"), 11, C["muted"], "middle")
-            prev = key
-
-    return svg_doc(w, h, "Commits per week, stacked by contributor", body, defs)
+    body += T(28, 34, "WEEKLY ACTIVITY", 11, C["muted"], bold=True, extra='letter-spacing="2"')
+    body += T(W - 28, 34, f"{fmt(sum(c for _, c in weeks))} commits  ·  {len(weeks)} weeks", 12, C["muted"], "end")
+    body += T(28, 53, "Total commits across all current branches · UTC", 11, C["muted"])
+    for k in range(5):
+        value = step * k
+        y = Y(value)
+        body += f'<line x1="{x0}" x2="{x1}" y1="{y:.1f}" y2="{y:.1f}" stroke="{C["line"]}" stroke-opacity=".65"/>'
+        body += T(x0 - 12, y + 4, value, 10, C["muted"], "end")
+    points = [(X(i), Y(count)) for i, (_, count) in enumerate(weeks)]
+    defs = f'<linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="{C["accent"]}" stop-opacity=".28"/><stop offset="1" stop-color="{C["accent"]}" stop-opacity="0"/></linearGradient>'
+    if points:
+        coords = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+        body += f'<polygon points="{x0},{y1} {coords} {points[-1][0]:.1f},{y1}" fill="url(#activityFill)"/>'
+        body += f'<polyline points="{coords}" fill="none" stroke="{C["accent"]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'
+        for i, ((date, count), (x, y)) in enumerate(zip(weeks, points)):
+            body += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="{C["accent"]}"><title>Week of {date}: {count} commits</title></circle>'
+        indices = sorted(set([0, len(weeks)//4, len(weeks)//2, 3*len(weeks)//4, len(weeks)-1]))
+        for i in indices:
+            body += T(X(i), y1 + 22, weeks[i][0].strftime("%d %b"), 10, C["muted"], "middle")
+    return svg_doc(w, h, "Weekly commits line chart", body, defs)
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# SVG: punch card (weekday x hour)
-# ──────────────────────────────────────────────────────────────────────────────
+def svg_daily_podium(ctx):
+    """Three top contributors by UTC-day commits; ties broken by login."""
+    ranked = sorted(ctx["daily_commits"].items(), key=lambda kv: (-kv[1], kv[0].casefold()))[:3]
+    w, h = W, 340
+    body = panel(w, h)
+    body += T(28, 34, "DAILY PODIUM", 11, C["muted"], bold=True, extra='letter-spacing="2"')
+    body += T(w - 28, 34, ctx["today"] + " · UTC", 12, C["muted"], "end")
+    if not ranked:
+        body += T(w/2, 170, "No commits yet today", 20, C["muted"], "middle")
+        return svg_doc(w, h, "Daily commits podium", body)
+    # Visual order: silver, gold, bronze. Empty places are intentionally omitted.
+    slots = [(1, 104, 164, C["silver"]), (0, 350, 126, C["gold"]), (2, 596, 192, C["bronze"])]
+    for rank_index, x, top, color in slots:
+        if rank_index >= len(ranked):
+            continue
+        name, count = ranked[rank_index]
+        bw, bottom = 200, 298
+        cx = x + bw/2
+        body += f'<rect x="{x}" y="{top}" width="{bw}" height="{bottom-top}" rx="14" fill="{C["panel2"]}" stroke="{color}" stroke-opacity=".65"/>'
+        body += f'<rect x="{x}" y="{top}" width="{bw}" height="4" rx="2" fill="{color}"/>'
+        body += f'<circle cx="{cx}" cy="{top-42}" r="19" fill="{color}" fill-opacity=".18" stroke="{color}"/>'
+        body += T(cx, top-36, initials(name), 12, color, "middle", bold=True)
+        body += T(cx, top-12, trunc(name, 24), 13, C["text"], "middle", bold=True)
+        body += T(cx, top+40, f"#{rank_index+1}", 29, color, "middle", bold=True)
+        body += T(cx, top+66, f"{count} {'commit' if count == 1 else 'commits'}", 13, C["text"], "middle")
+        body += T(cx, top+86, f"+{fmt(ctx['daily_added'].get(name, 0))}  /  −{fmt(ctx['daily_deleted'].get(name, 0))}", 11, C["muted"], "middle")
+    return svg_doc(w, h, "Daily commits podium", body)
+
 
 
 def svg_punchcard(ctx):
@@ -1171,19 +1147,21 @@ def build_readme(ctx, rev):
 
 ## Activity
 
-{img("activity.svg", "Commits per week, stacked by contributor")}
+{img("activity.svg", "Weekly commits line chart")}
 
 {img("calendar.svg", "UTC commit calendar")}
 
 ## Repositories
 
-Public repositories belonging to this organization are discovered automatically. Commits on all current branches are counted once per repository; deleted branches and external forks are excluded.
+Public repositories belonging to this organization are discovered automatically, excluding the .github profile repository. Commits on all current branches are counted once per repository; deleted branches and external forks are excluded.
 
 {img("repos.svg", "Repository overview")}
 
 {links}
 
 ## Daily leaderboard
+
+{img("daily-podium.svg", "Today’s top three contributors by commits")}
 
 UTC day: {ctx["today"]}. Ranked by commits; lines exclude the bundled Azure theme.
 Updated every 6 hours. Commit author dates and first-parent diffs are used.
@@ -1242,6 +1220,7 @@ def render_all(ctx, use_avatars=True):
         "stats.svg": svg_stats(ctx),
         "leaderboard.svg": svg_leaderboard(ctx, avatars),
         "activity.svg": svg_activity(ctx),
+        "daily-podium.svg": svg_daily_podium(ctx),
         "calendar.svg": svg_calendar(ctx),
         "repos.svg": svg_repos(ctx),
     }
