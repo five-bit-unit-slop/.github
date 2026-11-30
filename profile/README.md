@@ -1,36 +1,41 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=0fa2a8a1" alt="five-bit-unit-slop — smart home security course project" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=1994f261" alt="five-bit-unit-slop — smart home security course project" width="100%">
 
-[![README: AI-assisted](https://img.shields.io/badge/README-AI--assisted-7C9DFF?style=flat-square&labelColor=0B1020)](#ai-disclosure) ![stats: auto-updated every 6h](https://img.shields.io/badge/stats-auto--updated_every_6h-5EE6A8?style=flat-square&labelColor=0B1020) ![generator: V2.2.0](https://img.shields.io/badge/generator-V2.2.0-FFC46B?style=flat-square&labelColor=0B1020)
+[![README: AI-assisted](https://img.shields.io/badge/README-AI--assisted-7C9DFF?style=flat-square&labelColor=0B1020)](#ai-disclosure) ![stats: auto-updated every 6h](https://img.shields.io/badge/stats-auto--updated_every_6h-5EE6A8?style=flat-square&labelColor=0B1020)
 
 </div>
 
 <br>
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=0fa2a8a1" alt="Key statistics" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=1994f261" alt="Key statistics" width="100%">
 
-## Contributor leaderboard
+## Contributors
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=0fa2a8a1" alt="Commits by contributor" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=1994f261" alt="Commits by contributor" width="100%">
 
 ## Activity
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=0fa2a8a1" alt="Commits per week, stacked by contributor" width="100%">
-
-## When we commit
-
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/punchcard.svg?v=0fa2a8a1" alt="Commits by weekday and hour" width="100%">
-
-## Who built what
-
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/matrix.svg?v=0fa2a8a1" alt="Contribution heatmap per repository and contributor" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=1994f261" alt="Commits per week, stacked by contributor" width="100%">
 
 ## Repositories
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=0fa2a8a1" alt="Repository overview" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=1994f261" alt="Repository overview" width="100%">
 
 [`Smart-System`](https://github.com/five-bit-unit-slop/Smart-System) · [`PICO`](https://github.com/five-bit-unit-slop/PICO) · [`MITM-server`](https://github.com/five-bit-unit-slop/MITM-server) · [`Azure-DB-Bridge`](https://github.com/five-bit-unit-slop/Azure-DB-Bridge) · [`TKinter-application`](https://github.com/five-bit-unit-slop/TKinter-application) · [`DMZ`](https://github.com/five-bit-unit-slop/DMZ)
+
+<details>
+<summary>More charts: when we commit, who built what</summary>
+
+<br>
+
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/punchcard.svg?v=1994f261" alt="Commits by weekday and hour" width="100%">
+
+<br>
+
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/matrix.svg?v=1994f261" alt="Contribution heatmap per repository and contributor" width="100%">
+
+</details>
 
 <details>
 <summary>Raw numbers (text version of the charts above)</summary>
@@ -68,4 +73,4 @@ The layout of this page and the script that generates it (`generate_stats.py`) w
 
 ---
 
-<sub>Last updated: 2026-11-29 20:09 UTC · auto-generated every 6 hours by a GitHub Action · generator V2.2.0</sub>
+<sub>Last updated: 2026-11-30 06:45 UTC · auto-generated every 6 hours by a GitHub Action · generator V2.3.0</sub>
