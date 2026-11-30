@@ -3,7 +3,7 @@
 five-bit-unit-slop — contributor stats README generator            V2.6.0
 
 Pulls commit data from the GitHub REST API and renders a dashboard-style
-README out of generated SVG files (banner, stat tiles, leaderboard, stacked
+README out of generated SVG files (banner, stat tiles, leaderboard,
 weekly activity, repo cards), with a daily leaderboard
 + an AI disclosure section. All SVGs animate on load (CSS only, no JS) and respect
 prefers-reduced-motion.
@@ -244,8 +244,78 @@ def discover_repos():
         if langs is None:
             raise RuntimeError(f"Cannot obtain languages for {name}")
         language = max(langs, key=langs.get) if langs else "–"
-        REPO_META[name] = {"language": language, "desc": r.get("description") or "No description", "empty": r.get("size") == 0}
+        REPO_META[name] = {"language": language, "desc": r.get("description") or "No description", "empty": r.get("size") == 0, "default_branch": r.get("default_branch") or "main"}
     return sorted((r["name"] for r in repos), key=str.casefold)
+
+
+# Source snapshot rules: count non-empty text lines, including comments, in
+# recognized source files on each public repo's default branch. This is not a
+# semantic LOC analyzer and intentionally does not attribute lines to people.
+SOURCE_EXTENSIONS = frozenset({
+    ".py", ".pyw", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs",
+    ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".java", ".kt", ".kts",
+    ".go", ".rs", ".rb", ".php", ".swift", ".sh", ".bash", ".ps1",
+    ".sql", ".html", ".css", ".scss", ".sass", ".vue", ".svelte",
+    ".lua", ".r", ".pl", ".dart", ".ex", ".exs", ".erl", ".hs",
+    ".scala", ".fs", ".fsx", ".vb", ".tcl", ".ino", ".asm", ".s",
+})
+SOURCE_EXCLUDED_DIRS = frozenset({
+    ".git", "node_modules", "vendor", "vendors", "third_party", "third-party",
+    "dist", "build", "coverage", "__pycache__", ".venv", "venv", ".next",
+    "generated", "gen", "target", "site-packages",
+})
+MAX_SOURCE_BYTES = 1_000_000
+_SOURCE_BLOB_CACHE = {}
+
+
+def is_source_file(repo, filename):
+    parts = filename.split("/")
+    lower = filename.lower()
+    if excluded_file(repo, filename):
+        return False
+    if any(part.lower() in SOURCE_EXCLUDED_DIRS for part in parts[:-1]):
+        return False
+    if lower.endswith((".min.js", ".min.css", ".generated.cs", ".generated.js", ".generated.ts")):
+        return False
+    return os.path.splitext(lower)[1] in SOURCE_EXTENSIONS
+
+
+def count_current_source(repo):
+    """Current nonblank source lines in repo's default branch.
+
+    Ignore configured dependency/build folders, Azure theme, binary/non-UTF8,
+    and individual files over 1 MB. Fail on truncated or inaccessible trees.
+    Identical files are cached by SHA but counted in each location/repository.
+    """
+    if REPO_META[repo].get("empty"):
+        return 0
+    branch = quote(REPO_META[repo].get("default_branch", "main"), safe="")
+    tree = fetch(f"/repos/{ORG}/{repo}/git/trees/{branch}", params={"recursive": "1"})
+    if not isinstance(tree, dict) or tree.get("truncated") or "tree" not in tree:
+        raise RuntimeError(f"Cannot get a complete source tree for {repo}")
+    count = 0
+    for item in tree["tree"]:
+        if item.get("type") != "blob" or not is_source_file(repo, item.get("path", "")):
+            continue
+        if item.get("mode") == "120000" or item.get("size", 0) > MAX_SOURCE_BYTES:
+            continue
+        sha = item["sha"]
+        if sha not in _SOURCE_BLOB_CACHE:
+            blob = fetch(f"/repos/{ORG}/{repo}/git/blobs/{sha}")
+            if not isinstance(blob, dict) or blob.get("encoding") != "base64" or "content" not in blob:
+                raise RuntimeError(f"Cannot read source blob {repo}:{item['path']}")
+            try:
+                raw = base64.b64decode(blob["content"], validate=False)
+                text = raw.decode("utf-8-sig")
+                lines = 0 if "\x00" in text else sum(bool(line.strip()) for line in text.splitlines())
+            except (UnicodeDecodeError, ValueError) as exc:
+                if isinstance(exc, UnicodeDecodeError):
+                    lines = 0
+                else:
+                    raise RuntimeError(f"Invalid source blob {repo}:{item['path']}") from exc
+            _SOURCE_BLOB_CACHE[sha] = lines
+        count += _SOURCE_BLOB_CACHE[sha]
+    return count
 
 
 def get_commits(repo):
@@ -661,9 +731,9 @@ def svg_stats(ctx):
     tiles = [
         ("COMMITS", fmt(ctx["total_commits"]), f"{ctx['avg_week']:.1f} per week", C["accent"]),
         (
-            "LINES ADDED",
-            compact(added) if ctx["has_lines"] else "–",
-            f"net {added - deleted:+,}" if ctx["has_lines"] else "GitHub still computing",
+            "SOURCE LINES",
+            compact(ctx["source_lines"]) if ctx.get("source_lines") is not None else "–",
+            "current · default branches" if ctx.get("source_lines") is not None else "not calculated",
             C["good"],
         ),
         ("CONTRIBUTORS", str(len(ctx["names"])), f"{ctx['active30']} active in last 30 days", C["gold"]),
@@ -1184,7 +1254,7 @@ Public repositories belonging to this organization are discovered automatically,
 
 {img("daily-podium.svg", "Today’s top three contributors by commits")}
 
-UTC day: {ctx["today"]}. Ranked by commits; lines exclude the bundled Azure theme.
+UTC day: {ctx["today"]}. Ranked by commits; added/deleted figures are historical changes, not current source lines, and exclude the bundled Azure theme.
 Updated every 6 hours. Commit author dates and first-parent diffs are used.
 
 {daily}
@@ -1194,7 +1264,9 @@ Updated every 6 hours. Commit author dates and first-parent diffs are used.
 
 <br>
 
-Line counts exclude `azure.tcl` and `theme/` in TKinter-application; counts are based on commit diffs, not unique lines of code.
+**Current source lines:** {fmt(ctx["source_lines"]) if ctx.get("source_lines") is not None else "not calculated"} nonblank lines in recognized source files on the public repositories’ default branches. This includes comments, counts each file location, and excludes the `.github` repo, Azure theme files, common dependency/build/generated folders, minified files, binaries, non-UTF-8 files and files over 1 MB.
+
+**Added / Deleted / Net below are historical commit changes**, not the current source-line count. They exclude `azure.tcl` and `theme/` in TKinter-application and can include repeated edits and merge diffs.
 
 {lb}
 {mt}
@@ -1285,8 +1357,10 @@ def main():
         ASSETS_DIR = os.path.join(args.out, "assets")
 
     daily_lines = {}
+    source_lines = 0
     if args.demo:
         repo_commits, line_stats = demo_data()
+        source_lines = 184  # synthetic example, not an actual repository count
     else:
         repo_commits, line_stats = {}, {}
         try:
@@ -1296,6 +1370,9 @@ def main():
                 commits = [] if REPO_META[repo]["empty"] else get_commits(repo)
                 repo_commits[repo] = commits
                 print(f"   {len(commits)} commits")
+                repo_source = count_current_source(repo)
+                source_lines += repo_source
+                print(f"   {repo_source} current nonblank source lines")
                 ls, daily_ls = get_line_stats(repo)
                 line_stats[repo] = ls
                 daily_lines[repo] = daily_ls
@@ -1307,6 +1384,7 @@ def main():
             sys.exit("❌ Got zero commits from every repo (wrong org/token/permissions?). Not overwriting the README.")
 
     ctx = analyse(repo_commits, line_stats, daily_lines)
+    ctx["source_lines"] = source_lines
     render_all(ctx, use_avatars=not args.no_avatars)
 
     print("\n🏆 Leaderboard:")
