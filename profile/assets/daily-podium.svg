@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="900" height="340" viewBox="0 0 900 340" role="img" aria-label="Daily commits podium"><title>Daily commits podium</title><defs></defs><style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.m{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.b{font-weight:700}
+.cap{font-size:11px;font-weight:700;letter-spacing:2px;fill:#8E99C0}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{0%,100%{opacity:.15}50%{opacity:1}}
+@keyframes pulse{0%{transform:scale(1);opacity:.8}100%{transform:scale(3.5);opacity:0}}
+@keyframes fadeup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{transform:scale(0);opacity:0}70%{transform:scale(1.14);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes shine{0%{transform:translateX(-100px)}55%,100%{transform:translateX(520px)}}
+@keyframes breathe{0%,100%{opacity:0}50%{opacity:.3}}
+@keyframes ping{0%{transform:scale(.08);opacity:.6}100%{transform:scale(1);opacity:0}}
+.grow{transform-box:fill-box;transform-origin:0 50%;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
+.rise{transform-box:fill-box;transform-origin:50% 100%;animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+.draw{stroke-dasharray:1;animation:draw 1.8s ease-out both}
+.pulse{opacity:0;transform-box:fill-box;transform-origin:center;animation:pulse 2s ease-out infinite}
+.sweep{transform-box:view-box;transform-origin:772px 115px;animation:spin 6s linear infinite}
+.blip{animation:blink 3s ease-in-out infinite}
+.fadeup{animation:fadeup .7s cubic-bezier(.2,.8,.2,1) both}
+.pop{transform-box:fill-box;transform-origin:center;animation:pop .55s cubic-bezier(.34,1.56,.64,1) both}
+.shine{animation:shine 4.5s ease-in-out 1.8s infinite backwards}
+.breathe{opacity:0;animation:breathe 2.8s ease-in-out 1.2s infinite}
+.ping{opacity:0;transform-box:fill-box;transform-origin:center;animation:ping 4.5s ease-out 1s infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style><rect x=".5" y=".5" width="899" height="339" rx="16" fill="#111833" stroke="#27315F"/><text x="28.0" y="34.0" font-size="11" fill="#8E99C0" text-anchor="start" class="b" letter-spacing="2">DAILY PODIUM</text><text x="872.0" y="34.0" font-size="12" fill="#8E99C0" text-anchor="end">2026-11-30 · UTC</text><rect x="104" y="164" width="200" height="134" rx="14" fill="#1A2349" stroke="#C3CBDD" stroke-opacity=".65"/><rect x="104" y="164" width="200" height="4" rx="2" fill="#C3CBDD"/><circle cx="204.0" cy="122" r="19" fill="#C3CBDD" fill-opacity=".18" stroke="#C3CBDD"/><text x="204.0" y="128.0" font-size="12" fill="#C3CBDD" text-anchor="middle" class="b">MI</text><text x="204.0" y="152.0" font-size="13" fill="#F2F4F8" text-anchor="middle" class="b">midas735</text><text x="204.0" y="204.0" font-size="29" fill="#C3CBDD" text-anchor="middle" class="b">#2</text><text x="204.0" y="230.0" font-size="13" fill="#F2F4F8" text-anchor="middle">9 commits</text><text x="204.0" y="250.0" font-size="11" fill="#8E99C0" text-anchor="middle">+141  /  −20</text><rect x="350" y="126" width="200" height="172" rx="14" fill="#1A2349" stroke="#F5C451" stroke-opacity=".65"/><rect x="350" y="126" width="200" height="4" rx="2" fill="#F5C451"/><circle cx="450.0" cy="84" r="19" fill="#F5C451" fill-opacity=".18" stroke="#F5C451"/><text x="450.0" y="90.0" font-size="12" fill="#F5C451" text-anchor="middle" class="b">EV</text><text x="450.0" y="114.0" font-size="13" fill="#F2F4F8" text-anchor="middle" class="b">E-VDV-HU</text><text x="450.0" y="166.0" font-size="29" fill="#F5C451" text-anchor="middle" class="b">#1</text><text x="450.0" y="192.0" font-size="13" fill="#F2F4F8" text-anchor="middle">10 commits</text><text x="450.0" y="212.0" font-size="11" fill="#8E99C0" text-anchor="middle">+2,712  /  −73</text><rect x="596" y="192" width="200" height="106" rx="14" fill="#1A2349" stroke="#D58A5B" stroke-opacity=".65"/><rect x="596" y="192" width="200" height="4" rx="2" fill="#D58A5B"/><circle cx="696.0" cy="150" r="19" fill="#D58A5B" fill-opacity=".18" stroke="#D58A5B"/><text x="696.0" y="156.0" font-size="12" fill="#D58A5B" text-anchor="middle" class="b">XX</text><text x="696.0" y="180.0" font-size="13" fill="#F2F4F8" text-anchor="middle" class="b">Xx-superIvar-xX</text><text x="696.0" y="232.0" font-size="29" fill="#D58A5B" text-anchor="middle" class="b">#3</text><text x="696.0" y="258.0" font-size="13" fill="#F2F4F8" text-anchor="middle">5 commits</text><text x="696.0" y="278.0" font-size="11" fill="#8E99C0" text-anchor="middle">+402  /  −11</text></svg>
