@@ -887,10 +887,12 @@ def svg_activity(ctx):
     return svg_doc(w, h, "Weekly commits line chart", body, defs)
 
 
-def svg_daily_podium(ctx):
+def svg_daily_podium(ctx, avatars=None):
     """Three top contributors by UTC-day commits; ties broken by login."""
     ranked = sorted(ctx["daily_commits"].items(), key=lambda kv: (-kv[1], kv[0].casefold()))[:3]
     w, h = W, 340
+    avatars = avatars or {}
+    defs = ""
     body = panel(w, h)
     body += T(28, 34, "DAILY PODIUM", 11, C["muted"], bold=True, extra='letter-spacing="2"')
     body += T(w - 28, 34, ctx["today"] + " · UTC", 12, C["muted"], "end")
@@ -907,13 +909,20 @@ def svg_daily_podium(ctx):
         cx = x + bw/2
         body += f'<rect x="{x}" y="{top}" width="{bw}" height="{bottom-top}" rx="14" fill="{C["panel2"]}" stroke="{color}" stroke-opacity=".65"/>'
         body += f'<rect x="{x}" y="{top}" width="{bw}" height="4" rx="2" fill="{color}"/>'
-        body += f'<circle cx="{cx}" cy="{top-42}" r="19" fill="{color}" fill-opacity=".18" stroke="{color}"/>'
-        body += T(cx, top-36, initials(name), 12, color, "middle", bold=True)
+        avatar = avatars.get(name)
+        if avatar:
+            clip = f"podium-avatar-{rank_index}"
+            defs += f'<clipPath id="{clip}"><circle cx="{cx}" cy="{top-42}" r="19"/></clipPath>'
+            body += f'<image x="{cx-19}" y="{top-61}" width="38" height="38" xlink:href="{avatar}" clip-path="url(#{clip})"/>'
+        else:
+            body += f'<circle cx="{cx}" cy="{top-42}" r="19" fill="{color}" fill-opacity=".18"/>'
+            body += T(cx, top-36, initials(name), 12, color, "middle", bold=True)
+        body += f'<circle cx="{cx}" cy="{top-42}" r="19.5" fill="none" stroke="{color}" stroke-width="2"/>'
         body += T(cx, top-12, trunc(name, 24), 13, C["text"], "middle", bold=True)
         body += T(cx, top+40, f"#{rank_index+1}", 29, color, "middle", bold=True)
         body += T(cx, top+66, f"{count} {'commit' if count == 1 else 'commits'}", 13, C["text"], "middle")
         body += T(cx, top+86, f"+{fmt(ctx['daily_added'].get(name, 0))}  /  −{fmt(ctx['daily_deleted'].get(name, 0))}", 11, C["muted"], "middle")
-    return svg_doc(w, h, "Daily commits podium", body)
+    return svg_doc(w, h, "Daily commits podium", body, defs)
 
 
 
@@ -1254,15 +1263,17 @@ Public repositories belonging to this organization are discovered automatically,
 
 {img("daily-podium.svg", "Today’s top three contributors by commits")}
 
-UTC day: {ctx["today"]}. Ranked by commits; added/deleted figures are historical changes, not current source lines, and exclude the bundled Azure theme.
-Updated every 6 hours. Commit author dates and first-parent diffs are used.
-
-{daily}
-
 <details>
 <summary>Raw numbers (text version of the charts above)</summary>
 
 <br>
+
+### Daily leaderboard
+
+UTC day: {ctx["today"]}. Ranked by commits; added/deleted figures are historical changes, not current source lines, and exclude the bundled Azure theme.
+Updated every 6 hours. Commit author dates and first-parent diffs are used.
+
+{daily}
 
 **Current source lines:** {fmt(ctx["source_lines"]) if ctx.get("source_lines") is not None else "not calculated"} nonblank lines in recognized source files on the public repositories’ default branches. This includes comments, counts each file location, and excludes the `.github` repo, Azure theme files, common dependency/build/generated folders, minified files, binaries, non-UTF-8 files and files over 1 MB.
 
@@ -1304,7 +1315,8 @@ def write_if_changed(path, content, ignore=None):
 def render_all(ctx, use_avatars=True):
     avatars = {}
     if use_avatars:
-        for p in ctx["people"]:
+        daily_top = sorted(ctx["daily_commits"], key=lambda p: (-ctx["daily_commits"][p], p.casefold()))[:3]
+        for p in dict.fromkeys(ctx["people"] + daily_top):
             avatars[p] = get_avatar(p)
         print(f"🖼️  avatars: {sum(1 for v in avatars.values() if v)}/{len(avatars)} fetched")
 
@@ -1313,7 +1325,7 @@ def render_all(ctx, use_avatars=True):
         "stats.svg": svg_stats(ctx),
         "leaderboard.svg": svg_leaderboard(ctx, avatars),
         "activity.svg": svg_activity(ctx),
-        "daily-podium.svg": svg_daily_podium(ctx),
+        "daily-podium.svg": svg_daily_podium(ctx, avatars),
         "calendar.svg": svg_calendar(ctx),
         "repos.svg": svg_repos(ctx),
     }
