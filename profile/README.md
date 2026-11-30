@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=58669dd5" alt="five-bit-unit-slop — smart home security course project" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=f851754d" alt="five-bit-unit-slop — smart home security course project" width="100%">
 
 [![README: AI-assisted](https://img.shields.io/badge/README-AI--assisted-7C9DFF?style=flat-square&labelColor=0B1020)](#ai-disclosure) ![stats: auto-updated every 6h](https://img.shields.io/badge/stats-auto--updated_every_6h-5EE6A8?style=flat-square&labelColor=0B1020)
 
@@ -8,29 +8,36 @@
 
 <br>
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=58669dd5" alt="Key statistics" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=f851754d" alt="Key statistics" width="100%">
 
 ## Contributors
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=58669dd5" alt="Commits by contributor" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=f851754d" alt="Commits by contributor" width="100%">
 
 ## Activity
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=58669dd5" alt="Weekly commits line chart" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=f851754d" alt="Weekly commits line chart" width="100%">
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/calendar.svg?v=58669dd5" alt="UTC commit calendar" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/calendar.svg?v=f851754d" alt="UTC commit calendar" width="100%">
 
 ## Repositories
 
 Public repositories belonging to this organization are discovered automatically, excluding the .github profile repository. Commits on all current branches are counted once per repository; deleted branches and external forks are excluded.
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=58669dd5" alt="Repository overview" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=f851754d" alt="Repository overview" width="100%">
 
 [`Azure-DB-Bridge`](https://github.com/five-bit-unit-slop/Azure-DB-Bridge) · [`DMZ`](https://github.com/five-bit-unit-slop/DMZ) · [`MITM-server`](https://github.com/five-bit-unit-slop/MITM-server) · [`PICO`](https://github.com/five-bit-unit-slop/PICO) · [`Smart-System`](https://github.com/five-bit-unit-slop/Smart-System) · [`TKinter-application`](https://github.com/five-bit-unit-slop/TKinter-application)
 
 ## Daily leaderboard
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/daily-podium.svg?v=58669dd5" alt="Today’s top three contributors by commits" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/daily-podium.svg?v=f851754d" alt="Today’s top three contributors by commits" width="100%">
+
+<details>
+<summary>Raw numbers (text version of the charts above)</summary>
+
+<br>
+
+### Daily leaderboard
 
 UTC day: 2026-11-30. Ranked by commits; added/deleted figures are historical changes, not current source lines, and exclude the bundled Azure theme.
 Updated every 6 hours. Commit author dates and first-parent diffs are used.
@@ -41,11 +48,6 @@ Updated every 6 hours. Commit author dates and first-parent diffs are used.
 | 2 | midas735 | 9 | 141 | 20 |
 | 3 | Xx-superIvar-xX | 5 | 402 | 11 |
 
-
-<details>
-<summary>Raw numbers (text version of the charts above)</summary>
-
-<br>
 
 **Current source lines:** 4,828 nonblank lines in recognized source files on the public repositories’ default branches. This includes comments, counts each file location, and excludes the `.github` repo, Azure theme files, common dependency/build/generated folders, minified files, binaries, non-UTF-8 files and files over 1 MB.
 
@@ -82,4 +84,4 @@ The layout of this page and the script that generates it (`generate_stats.py`) w
 
 ---
 
-<sub>Last updated: 2026-11-30 11:30 UTC · auto-generated every 6 hours by a GitHub Action · generator V2.6.0</sub>
+<sub>Last updated: 2026-11-30 11:35 UTC · auto-generated every 6 hours by a GitHub Action · generator V2.6.0</sub>
