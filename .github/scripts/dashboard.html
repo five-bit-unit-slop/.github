@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team dashboard</title>
+<meta name="color-scheme" content="dark light">
+<style>
+/* Cloudflare palette: Tangerine #F6821F, Mango #FBAD41, Lemon #FFD43C, Ink #404041, light blue #A8CBFF, danger #FC3D2E
+   (official, cloudflare.com/brand). Dark surfaces, green and the muted greys are derived. */
+:root{
+  --bg:#141415;--bg2:#2B2118;--panel:#1E1E20;--panel2:#2A2A2D;--line:#404041;
+  --accent:#F6821F;--accent2:#FBAD41;--text:#FFFFFF;--muted:#A8A8AD;--good:#3FD08A;--bad:#FC3D2E;--gold:#FFD43C;
+  --cell0:#27272A;--shadow:0 10px 30px rgba(0,0,0,.45);--onaccent:#1A1208;
+}
+:root[data-theme=light]{
+  --bg:#FFFFFF;--bg2:#FFE9CB;--panel:#FFFFFF;--panel2:#FFF6EA;--line:#E7E1D9;
+  --accent:#F6821F;--accent2:#E86D00;--text:#222222;--muted:#747474;--good:#1E9E63;--bad:#D62E1F;--gold:#B88A00;
+  --cell0:#F1EEEA;--shadow:0 10px 30px rgba(120,70,20,.12);--onaccent:#FFFFFF;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,var(--bg2),transparent 60%),var(--bg);overflow-x:hidden;color:var(--text);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;min-height:100vh}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{margin:0;font-size:22px;letter-spacing:.2px}
+h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;transition:.15s}
+.btn:hover{border-color:var(--accent)}
+.bar{margin-bottom:16px;display:grid;gap:10px}
+.drop{position:relative}.drop summary{list-style:none;cursor:pointer}.drop summary::-webkit-details-marker{display:none}
+.drop .menu{position:absolute;z-index:30;top:calc(100% + 6px);left:0;width:min(520px,86vw);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:var(--shadow)}
+.lbl{font-size:11px;font-weight:700;letter-spacing:1.6px;color:var(--muted);min-width:70px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:999px;
+  padding:3px 10px 3px 4px;transition:.15s;opacity:.5}
+.chip.repo{padding:3px 10px}
+.chip[aria-pressed=true]{opacity:1;border-color:var(--line)}
+.chip .sw{width:8px;height:8px;border-radius:50%;background:var(--c,var(--accent))}
+.chip:hover{opacity:1}
+.chip img,.chip .ini{width:20px;height:20px;border-radius:50%;background:var(--panel2);display:inline-grid;place-items:center;font-size:9px;font-weight:700;object-fit:cover}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:var(--panel);border:0;padding:5px 12px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--onaccent);font-weight:700}
+.grid{display:grid;gap:16px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px;min-width:0}
+.card h2{margin:0 0 14px;font-size:11px;letter-spacing:2px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card h2 span{font-weight:500;letter-spacing:0;text-transform:none;font-size:12px}
+.kpi .v{font-size:32px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi:first-child .v{color:var(--accent)}
+.kpi .s{font-size:12px;color:var(--muted)}
+.two{grid-template-columns:3fr 2fr}.two-eq{grid-template-columns:1fr 1fr}
+@media(max-width:900px){.two,.two-eq{grid-template-columns:1fr}}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--muted);font-size:11px;font-family:inherit}
+.scroll{overflow-x:auto}
+.tip{position:fixed;z-index:50;pointer-events:none;background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  padding:8px 10px;font-size:12px;box-shadow:var(--shadow);max-width:260px;opacity:0;transition:opacity .1s}
+.tip b{color:var(--text)}.tip .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.bar-r{cursor:pointer}.bar-r:hover{filter:brightness(1.25)}
+.cell{cursor:pointer;transition:filter .1s}.cell:hover{filter:brightness(1.35);stroke:var(--text);stroke-width:1}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;letter-spacing:1px;color:var(--muted);text-align:right;padding:4px 6px;font-weight:700}
+th:first-child,td:first-child{text-align:left}
+th button{background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;padding:0}
+th[aria-sort] button{color:var(--accent)}
+td{padding:6px;text-align:right;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+tr.who{cursor:pointer}tr.who:hover td{background:var(--panel2)}
+.mini{height:6px;border-radius:3px;background:var(--panel2);margin-top:4px;overflow:hidden}
+.mini i{display:block;height:100%;border-radius:3px}
+.feed{display:grid;gap:2px}
+.item{display:grid;grid-template-columns:24px 1fr auto;gap:10px;align-items:center;padding:7px 4px;border-top:1px solid var(--line)}
+.item img,.item .ini{width:24px;height:24px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:10px;font-weight:700;object-fit:cover}
+.item .m{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .t{font-size:12px;color:var(--muted);white-space:nowrap}
+.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-left:6px}
+input[type=search]{background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:6px 10px;min-width:200px}
+.empty{color:var(--muted);padding:24px;text-align:center}
+.note{color:var(--muted);font-size:12px;margin-top:8px}
+.pill{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:12px}
+footer{margin-top:24px;color:var(--muted);font-size:12px;text-align:center}
+header{padding-bottom:6px}
+.live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:middle}
+.a-rise{transform-box:fill-box;transform-origin:50% 100%}
+.a-pop,.a-fade{transform-box:fill-box;transform-origin:center}
+.mini i{transform-origin:0 50%}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes up{from{opacity:0;transform:translateY(10px)}}
+  @keyframes rise{from{transform:scaleY(0)}}
+  @keyframes pop{from{transform:scale(0);opacity:0}60%{transform:scale(1.2)}}
+  @keyframes fade{from{opacity:0}}
+  @keyframes slide{from{opacity:0;transform:translateX(-10px)}}
+  @keyframes growx{from{transform:scaleX(0)}}
+  .card{animation:up .55s cubic-bezier(.2,.8,.2,1) both}
+  .a-rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+  .a-pop{animation:pop .5s cubic-bezier(.34,1.4,.64,1) both}
+  .a-fade{animation:fade .5s both}
+  .item{animation:slide .4s cubic-bezier(.2,.8,.2,1) both}
+  .mini i{animation:growx .7s cubic-bezier(.2,.8,.2,1) both}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">Team dashboard<small id="sub"></small></h1>
+    <div class="row">
+      <a class="btn" id="orglink" href="#">GitHub ↗</a>
+      <button class="btn" id="theme" aria-label="Toggle light/dark theme">Theme</button>
+    </div>
+  </header>
+
+  <div class="bar" role="region" aria-label="Filters">
+    <div class="row" id="people"></div>
+    <div class="row">
+      <span class="seg" id="range"></span>
+      <button class="btn" id="tzbtn" title="Switch between team time and your own timezone"></button>
+      <details class="drop" id="repodrop"><summary class="btn" id="repolabel">All repos</summary><div class="menu row" id="repos"></div></details>
+      <button class="btn" id="reset" style="margin-left:auto">Reset</button>
+    </div>
+  </div>
+
+  <div class="grid kpis" id="kpis"></div>
+
+  <div class="grid two" style="margin-bottom:16px">
+    <section class="card"><h2>COMMITS OVER TIME <span id="tl-note"></span></h2><div id="timeline"></div></section>
+    <section class="card"><h2>CONTRIBUTORS</h2><div class="scroll" id="board"></div></section>
+  </div>
+
+  <section class="card" style="margin-bottom:16px">
+    <h2><span class="seg" id="tabs" role="tablist"></span><span id="tab-note"></span></h2>
+    <div id="cal" class="scroll"></div>
+    <div id="punch" hidden></div>
+    <div id="matrix" class="scroll" hidden></div>
+    <span id="pc-note" hidden></span>
+  </section>
+
+  <section class="card">
+    <h2>COMMITS <span class="row"><input type="search" id="q" placeholder="Search…" aria-label="Search commits"><button class="btn" id="csv" title="Download the commits matching the current filters">CSV</button></span></h2>
+    <div class="feed" id="feed"></div>
+    <div class="row" style="justify-content:center;margin-top:10px"><button class="btn" id="more" hidden>Show more</button></div>
+  </section>
+
+  <footer id="foot"></footer>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script id="data" type="application/json">/*__DATA__*/null</script>
+<script>
+(() => {
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = (s) => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const REDUCED = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const DAY = 86400000;
+
+// ── tiny DOM helpers (text only: never innerHTML with data) ──────────────────
+function el(tag, attrs = {}, kids = []) {
+  const n = ["svg","g","rect","circle","text","path","line","title"].includes(tag) ? document.createElementNS(NS, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of [].concat(kids)) if (c != null) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return n;
+}
+const clear = (n) => { while (n.firstChild) n.firstChild.remove(); return n; };
+const fmt = (n) => n.toLocaleString("en");
+const ini = (s) => ([...s].filter(c => /\p{L}|\p{N}/u.test(c)).slice(0, 2).join("") || "?").toUpperCase();
+const validLogin = (s) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(s);
+
+// ── data prep ────────────────────────────────────────────────────────────────
+const P = D.people, R = D.repos;
+const NOW = Math.max(Date.now(), D.generated * 1000);
+const S = {people: new Set(), repos: new Set(), range: 28, day: null, q: "", sort: "commits", dir: -1,
+           tz: "team", shown: 10, tab: "cal"};
+const hdr = document.documentElement;
+
+let fmtDay, fmtParts, tzName;
+function setTz() {
+  tzName = S.tz === "local" ? Intl.DateTimeFormat().resolvedOptions().timeZone : D.tz;
+  try {
+    fmtDay = new Intl.DateTimeFormat("en-CA", {timeZone: tzName, year: "numeric", month: "2-digit", day: "2-digit"});
+    fmtParts = new Intl.DateTimeFormat("en-US", {timeZone: tzName, weekday: "short", hour: "2-digit", hourCycle: "h23"});
+  } catch (e) { tzName = "UTC"; fmtDay = new Intl.DateTimeFormat("en-CA", {timeZone: "UTC"}); fmtParts = new Intl.DateTimeFormat("en-US", {timeZone: "UTC", weekday: "short", hour: "2-digit", hourCycle: "h23"}); }
+  const wd = {Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6};
+  C.forEach(c => {
+    c.day = fmtDay.format(c.t);
+    const parts = fmtParts.formatToParts(c.t);
+    c.dow = wd[parts.find(p => p.type === "weekday").value];
+    c.hour = +parts.find(p => p.type === "hour").value % 24;
+  });
+}
+const C = D.commits.map(([p, r, ts, sha, msg]) => ({p, r, t: ts * 1000, sha: sha || "", msg: msg || ""})).sort((a, b) => b.t - a.t);
+
+const color = (p) => P[p].color;
+const dayStr = (ms) => fmtDay.format(ms);
+const addDays = (key, n) => { const [y, m, d] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+const dow = (key) => { const [y, m, d] = key.split("-").map(Number); return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; };
+const prettyDay = (key) => { const [y, m, d] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC"}); };
+
+function okPR(c) { return (!S.people.size || S.people.has(c.p)) && (!S.repos.size || S.repos.has(c.r)); }
+function inRange(c) { return !S.range || c.t >= NOW - S.range * DAY; }
+const fPR = () => C.filter(okPR);
+const fRange = () => C.filter(c => okPR(c) && inRange(c));
+
+// ── tooltip ──────────────────────────────────────────────────────────────────
+const tip = $("#tip");
+function showTip(e, lines) {
+  clear(tip);
+  lines.forEach((l, i) => tip.append(l.nodeType ? l : el("div", i === 0 ? {} : {}, l)));
+  tip.style.opacity = 1;
+  const r = tip.getBoundingClientRect();
+  const x = e.clientX ?? (e.target.getBoundingClientRect().left + 10), y = e.clientY ?? (e.target.getBoundingClientRect().top);
+  tip.style.left = Math.min(innerWidth - r.width - 8, Math.max(8, x + 14)) + "px";
+  tip.style.top = Math.min(innerHeight - r.height - 8, Math.max(8, y + 14)) + "px";
+}
+const hideTip = () => { tip.style.opacity = 0; };
+function hover(node, linesFn, onClick) {
+  node.addEventListener("pointermove", e => showTip(e, linesFn()));
+  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("focus", e => showTip(e, linesFn()));
+  node.addEventListener("blur", hideTip);
+  if (onClick) {
+    node.addEventListener("click", onClick);
+    node.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(e); } });
+  }
+}
+const dotLine = (c, text) => el("div", {}, [el("span", {class: "dot", style: `background:${c}`}), text]);
+
+// ── filter bar ───────────────────────────────────────────────────────────────
+function avatar(login, cls = "") {
+  if (!validLogin(login)) return el("span", {class: "ini"}, ini(login));
+  const i = el("img", {src: `https://github.com/${encodeURIComponent(login)}.png?size=48`, alt: "", loading: "lazy", referrerpolicy: "no-referrer", class: cls});
+  i.addEventListener("error", () => i.replaceWith(el("span", {class: "ini"}, ini(login))));
+  return i;
+}
+function buildBar() {
+  const pe = clear($("#people"));
+  P.forEach((p, i) => {
+    const b = el("button", {class: "chip", style: `--c:${p.color}`, "aria-pressed": "false", "data-i": i, title: `${p.commits} commits`}, [el("span", {class: "sw"}), avatar(p.login), p.login]);
+    b.addEventListener("click", () => { toggle(S.people, i); S.day = null; render(); });
+    pe.append(b);
+  });
+  const re = clear($("#repos"));
+  R.forEach((r, i) => {
+    const b = el("button", {class: "chip repo", "aria-pressed": "false", "data-i": i, title: r.desc || ""}, r.name);
+    b.addEventListener("click", () => { toggle(S.repos, i); S.day = null; render(); });
+    re.append(b);
+  });
+  const rg = clear($("#range"));
+  [[7, "7d"], [28, "28d"], [90, "90d"], [0, "All"]].forEach(([v, t]) => {
+    rg.append(el("button", {"aria-pressed": "false", "data-v": v, onclick: () => { S.range = v; S.day = null; render(); }}, t));
+  });
+  $("#tzbtn").addEventListener("click", () => { S.tz = S.tz === "team" ? "local" : "team"; setTz(); render(); });
+  const tb = clear($("#tabs"));
+  [["cal", "Calendar"], ["punch", "When"], ["matrix", "Repos × people"]].forEach(([v, t]) =>
+    tb.append(el("button", {role: "tab", "aria-pressed": "false", "data-v": v, onclick: () => { S.tab = v; syncBar(); renderTab(); }}, t)));
+}
+function toggle(set, i) { set.has(i) ? set.delete(i) : set.add(i); }
+function syncBar() {
+  document.querySelectorAll("#people .chip").forEach(b => b.setAttribute("aria-pressed", String(!S.people.size || S.people.has(+b.dataset.i))));
+  document.querySelectorAll("#repos .chip").forEach(b => b.setAttribute("aria-pressed", String(!S.repos.size || S.repos.has(+b.dataset.i))));
+  document.querySelectorAll("#range button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.v === S.range)));
+  $("#tzbtn").textContent = S.tz === "team" ? D.tz : "My timezone";
+  $("#repolabel").textContent = S.repos.size ? `${S.repos.size} repo${S.repos.size === 1 ? "" : "s"}` : "All repos";
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === S.tab)));
+}
+
+// ── KPIs ─────────────────────────────────────────────────────────────────────
+function streak(list) {
+  const days = new Set(list.map(c => c.day));
+  let d = dayStr(NOW), n = 0;
+  if (!days.has(d)) d = addDays(d, -1); // today may simply not have started yet
+  while (days.has(d)) { n++; d = addDays(d, -1); }
+  return n;
+}
+function countUp(node, to) {
+  if (REDUCED || !isFinite(to)) { node.textContent = fmt(to); return; }
+  const from = +node.dataset.v || 0; node.dataset.v = to;
+  const t0 = performance.now();
+  (function step(t) {
+    const k = Math.min(1, (t - t0) / 450), e = 1 - Math.pow(1 - k, 3);
+    node.textContent = fmt(Math.round(from + (to - from) * e));
+    if (k < 1) requestAnimationFrame(step);
+  })(t0);
+}
+function lineTotals() {
+  let a = 0, d = 0;
+  for (const [ri, per] of Object.entries(D.lines)) {
+    if (S.repos.size && !S.repos.has(+ri)) continue;
+    for (const [pi, [x, y]] of Object.entries(per)) { if (S.people.size && !S.people.has(+pi)) continue; a += x; d += y; }
+  }
+  return [a, d];
+}
+function renderKpis(list) {
+  const people = new Set(list.map(c => c.p)), repos = new Set(list.map(c => c.r));
+  const perDay = {}; list.forEach(c => perDay[c.day] = (perDay[c.day] || 0) + 1);
+  const best = Object.entries(perDay).sort((a, b) => b[1] - a[1])[0];
+  const [la, ld] = lineTotals();
+  const k = [
+    ["Commits", list.length, S.range ? `last ${S.range} days` : "all time"],
+    ["Contributors", people.size, `of ${P.length}`],
+    ["Streak", streak(fPR()), "consecutive days"],
+    ["Lines added", la, `all time · ${fmt(ld)} deleted`],
+  ];
+  const box = $("#kpis");
+  if (!box.children.length) k.forEach(() => box.append(el("div", {class: "card kpi"}, [el("div", {class: "lbl"}), el("div", {class: "v"}), el("div", {class: "s"})])));
+  k.forEach(([l, v, s], i) => {
+    const c = box.children[i];
+    c.children[0].textContent = l.toUpperCase(); countUp(c.children[1], v); c.children[2].textContent = s;
+  });
+}
+
+// ── timeline (stacked bars, day or week buckets) ─────────────────────────────
+function renderTimeline(list) {
+  const box = clear($("#timeline"));
+  const all = fPR();
+  const first = all.length ? all[all.length - 1].day : dayStr(NOW);
+  const end = dayStr(NOW);
+  let start = S.range ? dayStr(NOW - (S.range - 1) * DAY) : first;
+  if (start < first && !S.range) start = first;
+  const spanDays = Math.round((Date.parse(end) - Date.parse(start)) / DAY) + 1;
+  const weekly = spanDays > 100;
+  const keyOf = (d) => weekly ? addDays(d, -dow(d)) : d;
+  const buckets = new Map();
+  for (let d = keyOf(start); d <= end; d = addDays(d, weekly ? 7 : 1)) buckets.set(d, {total: 0, by: {}});
+  list.forEach(c => { const b = buckets.get(keyOf(c.day)); if (b) { b.total++; b.by[c.p] = (b.by[c.p] || 0) + 1; } });
+  $("#tl-note").textContent = `${weekly ? "per week" : "per day"} · ${tzName}`;
+  const keys = [...buckets.keys()], n = keys.length;
+  const w = 640, h = 230, m = {l: 30, r: 6, t: 8, b: 24};
+  const peak = Math.max(1, ...[...buckets.values()].map(b => b.total));
+  const step = Math.ceil(peak / 4), top = step * 4;
+  const bw = (w - m.l - m.r) / n, gap = Math.min(3, bw * .25);
+  const svg = el("svg", {viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": `Commits ${weekly ? "per week" : "per day"}`});
+  for (let i = 0; i <= 4; i++) {
+    const y = m.t + (h - m.t - m.b) * (1 - i / 4);
+    svg.append(el("line", {x1: m.l, x2: w - m.r, y1: y, y2: y, stroke: "var(--line)", "stroke-dasharray": i ? "3 4" : ""}));
+    svg.append(el("text", {x: m.l - 6, y: y + 4, "text-anchor": "end", text: i * step}));
+  }
+  const sel = S.day ? keyOf(S.day) : null;
+  keys.forEach((k, i) => {
+    const b = buckets.get(k), x = m.l + i * bw + gap / 2;
+    let y = h - m.b;
+    const g = el("g", {class: "bar-r", tabindex: b.total ? 0 : -1, role: "button", "aria-label": `${k}: ${b.total} commits`, opacity: sel && sel !== k ? .35 : 1});
+    g.append(el("rect", {x, y: m.t, width: Math.max(1, bw - gap), height: h - m.t - m.b, fill: "transparent"}));
+    Object.entries(b.by).sort((a, c) => c[1] - a[1]).forEach(([p, cnt]) => {
+      const bh = (h - m.t - m.b) * cnt / top; y -= bh;
+      g.append(el("rect", {class: "a-rise", style: `animation-delay:${Math.min(i * 14, 500)}ms`, x, y, width: Math.max(1, bw - gap), height: bh, fill: color(+p), rx: Math.min(2, bw / 4)}));
+    });
+    hover(g, () => [el("b", {text: weekly ? `Week of ${prettyDay(k)}` : prettyDay(k)}), `${b.total} commit${b.total === 1 ? "" : "s"}`,
+      ...Object.entries(b.by).sort((a, c) => c[1] - a[1]).map(([p, cnt]) => dotLine(color(+p), `${P[+p].login}: ${cnt}`))],
+      () => { S.day = S.day === k ? null : k; render(); });
+    svg.append(g);
+    const every = Math.ceil(n / 8);
+    if (i % every === 0) svg.append(el("text", {x: x + bw / 2, y: h - 6, "text-anchor": "middle", text: k.slice(5)}));
+  });
+  box.append(svg);
+  if (!list.length) box.append(el("div", {class: "empty"}, "No commits match these filters."));
+}
+
+// ── leaderboard ──────────────────────────────────────────────────────────────
+function renderBoard(list) {
+  const rows = P.map((p, i) => {
+    const mine = list.filter(c => c.p === i);
+    let a = 0, d = 0;
+    for (const [ri, per] of Object.entries(D.lines)) { if (S.repos.size && !S.repos.has(+ri)) continue; const x = per[i]; if (x) { a += x[0]; d += x[1]; } }
+    const all = C.filter(c => c.p === i);
+    return {i, name: p.login, commits: mine.length, added: a, deleted: d, net: a - d, last: all.length ? all[0].t : 0};
+  }).filter(r => (!S.people.size || S.people.has(r.i)) && (r.commits || S.people.has(r.i)));
+  rows.sort((x, y) => (typeof x[S.sort] === "string" ? x[S.sort].localeCompare(y[S.sort]) : x[S.sort] - y[S.sort]) * S.dir || x.name.localeCompare(y.name));
+  const max = Math.max(1, ...rows.map(r => r.commits));
+  const th = (k, t) => el("th", S.sort === k ? {"aria-sort": S.dir < 0 ? "descending" : "ascending"} : {},
+    el("button", {onclick: () => { S.dir = S.sort === k ? -S.dir : -1; S.sort = k; render(); }}, t + (S.sort === k ? (S.dir < 0 ? " ↓" : " ↑") : "")));
+  const tb = el("table", {}, [
+    el("thead", {}, el("tr", {}, [th("name", "PERSON"), th("commits", "COMMITS"), th("added", "LINES"), th("last", "LAST")])),
+    el("tbody", {}, rows.map(r => {
+      const tr = el("tr", {class: "who", tabindex: 0, "aria-label": `Focus ${r.name}`}, [
+        el("td", {}, [el("span", {style: `display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:${color(r.i)}`}), r.name,
+          el("div", {class: "mini"}, el("i", {style: `width:${100 * r.commits / max}%;background:${color(r.i)}`}))]),
+        el("td", {}, fmt(r.commits)),
+        el("td", {title: "All-time historical changes, follows person/repo filters but not the range"}, [el("span", {style: "color:var(--good)"}, "+" + fmt(r.added)), " ", el("span", {style: "color:var(--muted)"}, "−" + fmt(r.deleted))]),
+        el("td", {title: r.last ? new Date(r.last).toString() : ""}, r.last ? ago(r.last) : "–")]);
+      const act = () => { S.people = S.people.size === 1 && S.people.has(r.i) ? new Set() : new Set([r.i]); S.day = null; render(); };
+      tr.addEventListener("click", act);
+      tr.addEventListener("keydown", e => { if (e.key === "Enter") act(); });
+      return tr;
+    })),
+  ]);
+  clear($("#board")).append(tb);
+}
+function ago(t) {
+  const s = Math.max(0, (NOW - t) / 1000);
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m ago";
+  if (s < 86400) return Math.round(s / 3600) + "h ago";
+  if (s < 14 * 86400) return Math.round(s / 86400) + "d ago";
+  return Math.round(s / 604800) + "w ago";
+}
+
+// ── punchcard ────────────────────────────────────────────────────────────────
+function renderPunch(list) {
+  const grid = Array.from({length: 7}, () => Array(24).fill(0));
+  list.forEach(c => grid[c.dow][c.hour]++);
+  const peak = Math.max(1, ...grid.flat());
+  const w = 640, h = 220, m = {l: 34, t: 8, b: 22, r: 4}, cw = (w - m.l - m.r) / 24, ch = (h - m.t - m.b) / 7;
+  const svg = el("svg", {viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": "Commits by weekday and hour"});
+  ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((d, r) => svg.append(el("text", {x: m.l - 6, y: m.t + r * ch + ch / 2 + 4, "text-anchor": "end", text: d})));
+  for (let hr = 0; hr < 24; hr += 3) svg.append(el("text", {x: m.l + hr * cw + cw / 2, y: h - 6, "text-anchor": "middle", text: String(hr).padStart(2, "0")}));
+  grid.forEach((row, r) => row.forEach((v, hr) => {
+    const cx = m.l + hr * cw + cw / 2, cy = m.t + r * ch + ch / 2;
+    const dot = el("circle", {class: "cell a-pop", style: `animation-delay:${Math.round((hr * 14 + r * 40))}ms`, cx, cy, r: v ? 2.5 + Math.sqrt(v / peak) * (Math.min(cw, ch) / 2 - 2.5) : 1.6,
+      fill: v ? "var(--accent)" : "var(--cell0)", opacity: v ? .35 + .65 * v / peak : 1, tabindex: v ? 0 : -1, "aria-label": `${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][r]} ${hr}:00 — ${v} commits`});
+    hover(dot, () => [el("b", {text: `${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][r]} ${String(hr).padStart(2, "0")}:00–${String(hr).padStart(2, "0")}:59`}), `${v} commit${v === 1 ? "" : "s"}`]);
+    svg.append(dot);
+  }));
+  $("#pc-note").textContent = tzName;
+  clear($("#punch")).append(svg);
+  // innovative bit: an honest one-line takeaway computed from the data
+  if (list.length >= 5) {
+    const byHour = Array(24).fill(0), byDow = Array(7).fill(0);
+    list.forEach(c => { byHour[c.hour]++; byDow[c.dow]++; });
+    const late = list.filter(c => c.hour >= 23 || c.hour < 5).length;
+    const pk = byHour.indexOf(Math.max(...byHour)), pd = byDow.indexOf(Math.max(...byDow));
+    $("#punch").append(el("div", {class: "note"}, `Peak hour ${String(pk).padStart(2, "0")}:00, busiest weekday ${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][pd]}, ${Math.round(100 * late / list.length)}% of commits between 23:00 and 05:00.`));
+  }
+}
+
+// ── repo × person matrix ─────────────────────────────────────────────────────
+function renderMatrix(list) {
+  const cnt = {}; list.forEach(c => { const k = c.r + "|" + c.p; cnt[k] = (cnt[k] || 0) + 1; });
+  const peak = Math.max(1, ...Object.values(cnt));
+  const ps = P.map((_, i) => i).filter(i => !S.people.size || S.people.has(i));
+  const rs = R.map((_, i) => i).filter(i => !S.repos.size || S.repos.has(i));
+  const cw = 44, ch = 28, lw = 140, hh = 70, w = lw + ps.length * cw + 6, h = hh + rs.length * ch + 4;
+  const svg = el("svg", {viewBox: `0 0 ${w} ${h}`, style: `width:${Math.min(w, 560)}px;max-width:100%`, role: "img", "aria-label": "Commits per repository and person"});
+  ps.forEach((p, ci) => svg.append(el("text", {transform: `translate(${lw + ci * cw + cw / 2 + 4},${hh - 8}) rotate(-45)`, "text-anchor": "start", text: P[p].login.slice(0, 14)})));
+  rs.forEach((r, ri) => {
+    svg.append(el("text", {x: lw - 8, y: hh + ri * ch + ch / 2 + 4, "text-anchor": "end", text: R[r].name.slice(0, 22)}));
+    ps.forEach((p, ci) => {
+      const v = cnt[r + "|" + p] || 0;
+      const rect = el("rect", {class: "cell a-pop", style: `animation-delay:${ri * 60 + ci * 40}ms`, x: lw + ci * cw + 2, y: hh + ri * ch + 2, width: cw - 4, height: ch - 4, rx: 6, fill: v ? color(p) : "var(--cell0)",
+        opacity: v ? .3 + .7 * v / peak : 1, tabindex: v ? 0 : -1, role: "button", "aria-label": `${R[r].name}, ${P[p].login}: ${v}`});
+      hover(rect, () => [el("b", {text: R[r].name}), dotLine(color(p), `${P[p].login}: ${v}`)], () => { S.repos = new Set([r]); S.people = new Set([p]); S.day = null; render(); });
+      svg.append(rect);
+      if (v) svg.append(el("text", {x: lw + ci * cw + cw / 2, y: hh + ri * ch + ch / 2 + 4, "text-anchor": "middle", style: "fill:var(--text);font-weight:700;pointer-events:none", text: v}));
+    });
+  });
+  clear($("#matrix")).append(svg);
+}
+
+// ── calendar heatmap ─────────────────────────────────────────────────────────
+function renderCal() {
+  const list = fPR(), cnt = {}; list.forEach(c => cnt[c.day] = (cnt[c.day] || 0) + 1);
+  const end = dayStr(NOW);
+  let first = list.length ? list[list.length - 1].day : addDays(end, -27);
+  const maxWeeks = 53; const earliest = addDays(end, -(maxWeeks * 7 - 1));
+  if (first < earliest) first = earliest;
+  const start = addDays(first, -dow(first));
+  const weeks = Math.ceil(((Date.parse(end) - Date.parse(start)) / DAY + 1) / 7);
+  const peak = Math.max(1, ...Object.values(cnt));
+  const cs = 15, g = 3, ml = 30, mt = 18, w = ml + weeks * (cs + g), h = mt + 7 * (cs + g);
+  const svg = el("svg", {viewBox: `0 0 ${w} ${h}`, style: `width:${w}px;max-width:none`, role: "img", "aria-label": "Commit calendar"});
+  ["Mon", "", "Wed", "", "Fri", "", "Sun"].forEach((d, r) => d && svg.append(el("text", {x: ml - 6, y: mt + r * (cs + g) + cs - 3, "text-anchor": "end", text: d})));
+  let lastMonth = "";
+  for (let wk = 0; wk < weeks; wk++) for (let r = 0; r < 7; r++) {
+    const key = addDays(start, wk * 7 + r); if (key > end || key < first) continue;
+    const v = cnt[key] || 0, lvl = v ? Math.ceil(4 * v / peak) : 0;
+    if (r === 0 && key.slice(0, 7) !== lastMonth) { lastMonth = key.slice(0, 7); svg.append(el("text", {x: ml + wk * (cs + g), y: 11, text: new Date(key).toLocaleDateString("en-GB", {month: "short"})})); }
+    const cell = el("rect", {class: "cell a-fade", style: `animation-delay:${wk * 18 + r * 8}ms`, x: ml + wk * (cs + g), y: mt + r * (cs + g), width: cs, height: cs, rx: 4,
+      fill: v ? "var(--accent)" : "var(--cell0)", opacity: v ? [0, .3, .5, .75, 1][lvl] : 1, tabindex: v ? 0 : -1, role: "button", "aria-label": `${key}: ${v} commits`,
+      stroke: S.day === key ? "var(--gold)" : "none", "stroke-width": S.day === key ? 2 : 0});
+    hover(cell, () => [el("b", {text: prettyDay(key)}), `${v} commit${v === 1 ? "" : "s"}`], () => { S.day = S.day === key ? null : key; render(); });
+    svg.append(cell);
+  }
+  clear($("#cal")).append(svg);
+}
+
+// ── feed ─────────────────────────────────────────────────────────────────────
+function feedList() {
+  const q = S.q.trim().toLowerCase();
+  let list = S.day ? C.filter(c => okPR(c) && c.day === S.day) : fRange();
+  if (q) list = list.filter(c => (c.msg + " " + P[c.p].login + " " + R[c.r].name + " " + c.sha).toLowerCase().includes(q));
+  return list;
+}
+function renderFeed() {
+  const list = feedList(), box = clear($("#feed"));
+  if (S.day) box.append(el("div", {class: "row", style: "margin-bottom:6px"}, [el("span", {class: "pill"}, `Day: ${prettyDay(S.day)}`), el("button", {class: "btn", onclick: () => { S.day = null; render(); }}, "Clear day")]));
+  if (!list.length) box.append(el("div", {class: "empty"}, "Nothing matches. Try widening the range or clearing filters."));
+  list.slice(0, S.shown).forEach(c => {
+    const r = R[c.r], url = c.sha ? `${r.url}/commit/${c.sha}` : r.url;
+    box.append(el("div", {class: "item", style: `animation-delay:${Math.min(box.children.length * 25, 400)}ms`}, [
+      avatar(P[c.p].login),
+      el("div", {class: "m", title: c.msg}, [el("b", {text: P[c.p].login}), " ", c.msg || el("i", {text: "(message not available)"}), el("span", {class: "tag"}, r.name)]),
+      el("a", {class: "t", href: url, target: "_blank", rel: "noopener noreferrer", title: new Date(c.t).toString()}, (c.sha ? c.sha.slice(0, 7) + " · " : "") + ago(c.t)),
+    ]));
+  });
+  const more = $("#more"); more.hidden = list.length <= S.shown;
+  more.textContent = `Show more (${list.length - S.shown} left)`;
+}
+
+// ── state ↔ URL hash, CSV, theme ─────────────────────────────────────────────
+function writeHash() {
+  const p = new URLSearchParams();
+  if (S.people.size) p.set("p", [...S.people].map(i => P[i].login).join(","));
+  if (S.repos.size) p.set("r", [...S.repos].map(i => R[i].name).join(","));
+  if (S.range !== 28) p.set("t", S.range);
+  if (S.day) p.set("d", S.day);
+  if (S.tz !== "team") p.set("z", S.tz);
+  if (S.q) p.set("q", S.q);
+  const h = p.toString(); history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
+}
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const pi = (p.get("p") || "").split(",").map(x => P.findIndex(q => q.login === x)).filter(i => i >= 0);
+  const ri = (p.get("r") || "").split(",").map(x => R.findIndex(q => q.name === x)).filter(i => i >= 0);
+  S.people = new Set(pi); S.repos = new Set(ri);
+  const t = p.get("t"); S.range = t === null ? 28 : ([0, 7, 28, 90].includes(+t) ? +t : 28);
+  const d = p.get("d"); S.day = /^\d{4}-\d{2}-\d{2}$/.test(d || "") ? d : null;
+  S.tz = p.get("z") === "local" ? "local" : "team"; S.q = (p.get("q") || "").slice(0, 100);
+  $("#q").value = S.q;
+}
+function csv() {
+  const esc = (s) => /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const rows = [["date_utc", "author", "repo", "sha", "message"]].concat(feedList().map(c => [new Date(c.t).toISOString(), P[c.p].login, R[c.r].name, c.sha, c.msg.replace(/^[=+\-@]/, "'$&")]));
+  const a = el("a", {href: URL.createObjectURL(new Blob([rows.map(r => r.map(esc).join(",")).join("\n")], {type: "text/csv"})), download: `${D.org}-commits.csv`});
+  document.body.append(a); a.click(); a.remove();
+}
+function applyTheme(t) { hdr.dataset.theme = t; try { localStorage.setItem("theme", t); } catch (e) {} }
+
+// ── main render ──────────────────────────────────────────────────────────────
+function render() {
+  const list = fRange();
+  syncBar(); renderKpis(list); renderTimeline(list); renderBoard(list); renderTab(list); renderFeed(); writeHash();
+}
+function renderTab(list = fRange()) {
+  for (const id of ["cal", "punch", "matrix"]) $("#" + id).hidden = id !== S.tab;
+  $("#tab-note").textContent = {cal: "click a day to filter the commits below", punch: tzName, matrix: "click a cell to focus"}[S.tab];
+  if (S.tab === "cal") renderCal(); else if (S.tab === "punch") renderPunch(list); else renderMatrix(list);
+}
+
+function init() {
+  document.title = `${D.org} · team dashboard`;
+  $("#title").firstChild.textContent = D.org;
+  $("#sub").replaceChildren(el("span", {class: "live"}), `Updated ${new Date(D.generated * 1000).toLocaleString()} · generator V${D.version} · ${R.length} public repos`);
+  $("#orglink").href = `https://github.com/${encodeURIComponent(D.org)}`;
+  $("#foot").textContent = `Data comes from the GitHub REST API (public repos, all current branches). Commits and lines measure activity, not effort or quality. Last data refresh: ${new Date(D.generated * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC; this page itself is static and not live.`;
+  let theme = null; try { theme = localStorage.getItem("theme"); } catch (e) {}
+  applyTheme(theme || (matchMedia("(prefers-color-scheme:light)").matches ? "light" : "dark"));
+  $("#theme").addEventListener("click", () => applyTheme(hdr.dataset.theme === "dark" ? "light" : "dark"));
+  $("#csv").addEventListener("click", csv);
+  $("#reset").addEventListener("click", () => { S.people = new Set(); S.repos = new Set(); S.range = 28; S.day = null; S.q = ""; $("#q").value = ""; S.shown = 10; render(); });
+  $("#more").addEventListener("click", () => { S.shown += 50; renderFeed(); });
+  let qt; $("#q").addEventListener("input", e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; S.shown = 10; renderFeed(); writeHash(); }, 150); });
+  addEventListener("hashchange", () => { readHash(); setTz(); render(); });
+  readHash(); buildBar(); setTz(); render();
+}
+init();
+})();
+</script>
+</body>
+</html>

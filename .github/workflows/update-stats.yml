@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: update-stats
@@ -36,7 +38,7 @@ jobs:
       - name: Run stats tests
         run: python -m unittest discover -s tests -v
 
-      - name: Generate stats README
+      - name: Generate stats README + interactive dashboard
         env:
           # The default GITHUB_TOKEN can only read the repo this workflow runs in.
           # If the other repos are private, add a PAT (read access to the org repos)
@@ -46,4 +48,25 @@ jobs:
           # Org profile page: the README lives in the `.github` repo under profile/
           README_PATH: profile/README.md
           ASSETS_DIR: profile/assets
+          # Interactive dashboard output (published to GitHub Pages below, not committed)
+          SITE_DIR: site
+          # Uncomment if your Pages URL differs from https://<owner>.github.io/<repo>/
+          # DASHBOARD_URL: https://example.com/dashboard
         run: python .github/scripts/generate_stats.py
+
+      - name: Upload dashboard
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    # One-time setup: repo Settings -> Pages -> Source: "GitHub Actions"
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """
-five-bit-unit-slop — contributor stats README generator            V2.6.0
+five-bit-unit-slop — contributor stats README generator            V3.0.0
 
 Pulls commit data from the GitHub REST API and renders a dashboard-style
 README out of generated SVG files (banner, stat tiles, leaderboard,
 weekly activity, repo cards), with a daily leaderboard
-+ an AI disclosure section. All SVGs animate on load (CSS only, no JS) and respect
-prefers-reduced-motion.
++ an AI disclosure section. All SVG motion is SMIL (CSS keyframes are unreliable in README images); SMIL cannot honour
+prefers-reduced-motion, so ambient loops are kept subtle.
+
+V3.0.0 adds a real interactive layer. GitHub strips JavaScript and pointer events from
+README images, so the README itself can only link/collapse; the interactive part is a
+self-contained dashboard (site/index.html, filled into dashboard.html) deployed to
+GitHub Pages by the workflow: filters, hover tooltips, sortable leaderboard, commit feed.
 
 Env:
   GITHUB_TOKEN    token with read access to the repos (needed for private repos
@@ -17,11 +22,14 @@ Env:
   STATS_TZ        timezone for activity analysis, default: Europe/Amsterdam (falls back to UTC)
   ASSET_BASE_URL  optional absolute URL prefix for the SVGs. In GitHub Actions
                   it is derived automatically (raw.githubusercontent.com/...).
+  SITE_DIR        output dir of the interactive dashboard, default: site
+  DASHBOARD_URL   public URL of the dashboard (linked from the README). Default is
+                  https://<owner>.github.io/<repo>/ derived from GITHUB_REPOSITORY.
 
 CLI:
   python generate_stats.py                  normal run (API -> files -> git push if token)
   python generate_stats.py --demo           synthetic data, no API calls, no git
-  python generate_stats.py --out preview    write into ./preview instead
+  python generate_stats.py --out preview    write README + assets/ + site/ into ./preview instead
   python generate_stats.py --no-avatars     skip avatar downloads
 
 Versioning: V<major>.<features>.<bugfix>
@@ -30,6 +38,7 @@ Versioning: V<major>.<features>.<bugfix>
 import argparse
 import base64
 import hashlib
+import json
 import math
 import os
 import random
@@ -45,7 +54,7 @@ from xml.sax.saxutils import escape
 
 import requests
 
-__version__ = "2.6.0"
+__version__ = "3.0.0"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Config
@@ -59,11 +68,14 @@ ASSETS_DIR = os.environ.get("ASSETS_DIR") or os.path.join(
 )
 ASSET_BASE_URL = os.environ.get("ASSET_BASE_URL", "").rstrip("/")
 STATS_TZ = os.environ.get("STATS_TZ", "Europe/Amsterdam")
+SITE_DIR = os.environ.get("SITE_DIR", "site")
+TEMPLATE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.html")
 
 # Populated from GitHub each run; only public repos are published by default.
 REPOS = []
 REPO_META = {}
 COMMIT_REFS = defaultdict(list)
+COMMIT_MSGS = {}  # (repo, sha) -> first line of the commit message (public data, capped)
 
 # ── EDIT ME: this text is rendered verbatim at the bottom of the README. ──────
 # Keep it true. If other repos in the org use AI differently, say so here.
@@ -80,70 +92,142 @@ The layout of this page and the script that generates it (`generate_stats.py`) w
 MAX_PEOPLE = 8  # people shown in the graphics (everyone stays in the raw tables)
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Look & feel (Aegis brand: dark blue / light blue / white)
+# Look & feel (Cloudflare palette: tangerine / mango / ink on dark neutral)
 # ──────────────────────────────────────────────────────────────────────────────
 
 W = 900  # width of every SVG
 
+# Cloudflare palette. Official values from cloudflare.com/brand: Tangerine #F6821F, Mango #FBAD41,
+# Lemon #FFD43C, Light blue #A8CBFF, Danger #FC3D2E, Ink #404041. The near-black surfaces, the green and
+# the lighter purple/blue/grey are derived by me (no official hex for them), tuned for dark backgrounds.
 C = {
-    "bg": "#0B1020",
-    "bg2": "#16224A",
-    "panel": "#111833",
-    "panel2": "#1A2349",
-    "line": "#27315F",
-    "accent": "#7C9DFF",
-    "text": "#F2F4F8",
-    "muted": "#8E99C0",
-    "good": "#5EE6A8",
-    "bad": "#FF7A90",
-    "gold": "#F5C451",
-    "silver": "#C3CBDD",
-    "bronze": "#D58A5B",
-    "pink": "#FF7A90",
+    "bg": "#141415",
+    "bg2": "#2B2118",
+    "panel": "#1E1E20",
+    "panel2": "#2A2A2D",
+    "line": "#404041",
+    "accent": "#F6821F",
+    "accent2": "#FBAD41",
+    "text": "#FFFFFF",
+    "muted": "#A8A8AD",
+    "good": "#3FD08A",
+    "bad": "#FC3D2E",
+    "gold": "#FFD43C",
+    "silver": "#C9CDD6",
+    "bronze": "#C2763F",
+    "pink": "#A8CBFF",
 }
 
 PERSON_COLORS = [
-    "#7C9DFF", "#5EE6A8", "#FFC46B", "#FF7A90",
-    "#B58CFF", "#4FD8E8", "#FF9F6B", "#A3E36B",
+    "#F6821F", "#A8CBFF", "#FFD43C", "#C77DE8",
+    "#3FD08A", "#FCA39C", "#5B9BFF", "#F2D6F4",
 ]
-OTHERS_COLOR = "#4A557F"
+OTHERS_COLOR = "#5A5A5E"
 
 LANG_COLORS = {
-    "Python": "#3572A5",
-    "JavaScript": "#F1E05A",
-    "Documentation": "#7C9DFF",
-    "Tcl / Python": "#3572A5",
+    "Python": "#A8CBFF",
+    "JavaScript": "#FFD43C",
+    "Documentation": "#FBAD41",
+    "Tcl / Python": "#C77DE8",
 }
 
 BASE_CSS = """
 text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
 .m{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
 .b{font-weight:700}
-.cap{font-size:11px;font-weight:700;letter-spacing:2px;fill:#8E99C0}
-@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-@keyframes spin{to{transform:rotate(360deg)}}
-@keyframes blink{0%,100%{opacity:.15}50%{opacity:1}}
-@keyframes pulse{0%{transform:scale(1);opacity:.8}100%{transform:scale(3.5);opacity:0}}
-@keyframes fadeup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes pop{0%{transform:scale(0);opacity:0}70%{transform:scale(1.14);opacity:1}100%{transform:scale(1);opacity:1}}
-@keyframes shine{0%{transform:translateX(-100px)}55%,100%{transform:translateX(520px)}}
-@keyframes breathe{0%,100%{opacity:0}50%{opacity:.3}}
-@keyframes ping{0%{transform:scale(.08);opacity:.6}100%{transform:scale(1);opacity:0}}
-.grow{transform-box:fill-box;transform-origin:0 50%;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
-.rise{transform-box:fill-box;transform-origin:50% 100%;animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
-.draw{stroke-dasharray:1;animation:draw 1.8s ease-out both}
-.pulse{opacity:0;transform-box:fill-box;transform-origin:center;animation:pulse 2s ease-out infinite}
-.sweep{transform-box:view-box;transform-origin:772px 115px;animation:spin 6s linear infinite}
-.blip{animation:blink 3s ease-in-out infinite}
-.fadeup{animation:fadeup .7s cubic-bezier(.2,.8,.2,1) both}
-.pop{transform-box:fill-box;transform-origin:center;animation:pop .55s cubic-bezier(.34,1.56,.64,1) both}
-.shine{animation:shine 4.5s ease-in-out 1.8s infinite backwards}
-.breathe{opacity:0;animation:breathe 2.8s ease-in-out 1.2s infinite}
-.ping{opacity:0;transform-box:fill-box;transform-origin:center;animation:ping 4.5s ease-out 1s infinite}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 """
+
+# ── SMIL animation toolkit ────────────────────────────────────────────────────
+# GitHub renders README SVGs through <img>: no JS, no hover, and CSS @keyframes are unreliable there.
+# SMIL (<animate>/<set>/<animateTransform>/<animateMotion>) is the animation form reported to survive,
+# so every motion below is SMIL. Base attribute values are always the *final, visible* state, so if a
+# renderer ignores SMIL the picture is simply static, never blank.
+# Limitation: SMIL cannot honour prefers-reduced-motion, so ambient loops are kept slow and subtle.
+
+EASE = 'calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .2 1"'
+_rng = random.Random(7)
+
+
+def _hold(attr, val, delay):
+    """Keep `attr` at `val` until the real animation starts (so delayed items don't flash first)."""
+    return f'<set attributeName="{attr}" to="{val}" begin="0s" dur="{delay:.2f}s"/>' if delay > 0 else ""
+
+
+def smil(attr, frm, to, delay=0.0, dur=0.8, ease=True):
+    return (
+        _hold(attr, frm, delay)
+        + f'<animate attributeName="{attr}" from="{frm}" to="{to}" begin="{delay:.2f}s" dur="{dur:.2f}s" fill="freeze" {EASE if ease else ""}/>'
+    )
+
+
+def loop(attr, values, dur, begin=0.0, key_times=None):
+    kt = f' keyTimes="{key_times}"' if key_times else ""
+    return f'<animate attributeName="{attr}" values="{values}"{kt} dur="{dur}s" begin="{begin:.2f}s" repeatCount="indefinite"/>'
+
+
+def fu(content, delay=0.0):
+    """Fade + rise entrance. Wrap only elements that have no transform attribute of their own."""
+    return (
+        "<g>"
+        + smil("opacity", 0, 1, delay, 0.7)
+        + f'<animateTransform attributeName="transform" type="translate" from="0 10" to="0 0" begin="{delay:.2f}s" dur="0.70s" fill="freeze" {EASE}/>'
+        + content
+        + "</g>"
+    )
+
+
+def fade(content, delay=0.0, dur=0.5):
+    return "<g>" + smil("opacity", 0, 1, delay, dur, False) + content + "</g>"
+
+
+def grow_rect(x, y, w, h, rx, fill, delay, extra=""):
+    """Bar that grows left -> right."""
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" {extra}>' + smil("width", 0, f"{w}", delay, 0.9) + "</rect>"
+
+
+def rise_rect(x, y, w, h, rx, fill, delay, extra="", dur=0.8):
+    """Bar that grows bottom -> top."""
+    return (
+        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" {extra}>'
+        + smil("height", 0, f"{h}", delay, dur)
+        + smil("y", f"{y + h}", f"{y}", delay, dur)
+        + "</rect>"
+    )
+
+
+def pop_circle(cx, cy, r, fill, delay, extra=""):
+    """Circle that pops in with a small overshoot."""
+    return (
+        f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{fill}" {extra}>'
+        + _hold("r", 0, delay)
+        + f'<animate attributeName="r" values="0;{r * 1.18:.2f};{r}" keyTimes="0;.7;1" begin="{delay:.2f}s" dur="0.55s" fill="freeze"/>'
+        + "</circle>"
+    )
+
+
+def ring_pulse(cx, cy, r0, r1, color, dur=2.4, begin=0.0, width=1.5, peak=0.8):
+    """Expanding, fading ring that repeats forever."""
+    return (
+        f'<circle cx="{cx}" cy="{cy}" r="{r0}" fill="none" stroke="{color}" stroke-width="{width}" opacity="0">'
+        + loop("r", f"{r0};{r1}", dur, begin)
+        + loop("opacity", f"{peak};0", dur, begin)
+        + "</circle>"
+    )
+
+
+def shimmer(x, y, w, h, travel, delay=1.8, dur=4.5, rx=0, grad="shineGrad"):
+    """Soft highlight sliding across a surface (put it inside a clip-path group)."""
+    return (
+        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="url(#{grad})">'
+        f'<animateTransform attributeName="transform" type="translate" values="0 0;{travel} 0;{travel} 0" keyTimes="0;.55;1" '
+        f'dur="{dur}s" begin="{delay:.2f}s" repeatCount="indefinite"/></rect>'
+    )
+
+
+SHINE_DEF = (
+    '<linearGradient id="shineGrad" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+    '<stop offset=".5" stop-color="#fff" stop-opacity=".30"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # GitHub API
@@ -354,6 +438,8 @@ def get_commits(repo):
                     continue
                 git_author = (c.get("commit") or {}).get("author") or {}
                 login = author.get("login") or git_author.get("name") or "unknown"
+                first_line = ((c.get("commit") or {}).get("message") or "").strip().split("\n", 1)[0]
+                COMMIT_MSGS[(repo, sha)] = first_line[:120]
                 when = parse_dt(git_author.get("date") or "1970-01-01T00:00:00Z")
                 commits.append((login, when))
                 COMMIT_REFS[repo].append((sha, login, when))
@@ -546,6 +632,8 @@ def analyse(repo_commits, line_stats, daily_lines=None):
         punch[(loc.weekday(), loc.hour)] += 1
 
     return {
+        "raw_commits": repo_commits,
+        "line_stats": line_stats,
         "days": Counter(when.astimezone(timezone.utc).date() for _, when in stamps),
         "repo_weeks": {repo: Counter(week_of(when) for _, when in commits) for repo, commits in repo_commits.items()},
         "daily_commits": daily_commits,
@@ -556,6 +644,7 @@ def analyse(repo_commits, line_stats, daily_lines=None):
         "punch": punch,
         "tz_label": tz_label,
         "repo_last": repo_last,
+        "last_seen": last_seen,
         "last_commit": max(dates) if dates else None,
         "first_commit": min(dates) if dates else None,
         "ranked": ranked,
@@ -604,11 +693,11 @@ def initials(name):
 
 
 def T(x, y, s, size=14, fill=None, anchor="start", bold=False, mono=False, extra=""):
-    cls = " ".join(c for c, on in (("m", mono), ("b", bold)) if on)
     return (
         f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill or C["text"]}" '
         f'text-anchor="{anchor}"'
-        + (f' class="{cls}"' if cls else "")
+        + (' font-weight="700"' if bold else "")
+        + (' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"' if mono else "")
         + (f" {extra}" if extra else "")
         + f">{esc(s)}</text>"
     )
@@ -617,14 +706,10 @@ def T(x, y, s, size=14, fill=None, anchor="start", bold=False, mono=False, extra
 def svg_doc(w, h, title, body, defs="", css=""):
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
-        f'width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="{esc(title)}">'
+        f'width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="{esc(title)}" '
+        f'font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">'
         f"<title>{esc(title)}</title><defs>{defs}</defs><style>{BASE_CSS}{css}</style>{body}</svg>\n"
     )
-
-
-def fu(content, delay=0.0):
-    """Wrap SVG content in a fade-up entrance (never put on an element that has a transform attribute)."""
-    return f'<g class="fadeup" style="animation-delay:{delay:.2f}s">{content}</g>'
 
 
 def panel(w, h, rx=16):
@@ -663,56 +748,59 @@ def svg_banner(ctx):
         f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{C["accent"]}" stroke-opacity="{o}"/>'
         for r, o in ((24, 0.45), (48, 0.32), (72, 0.22), (R, 0.16))
     )
-    cross = (
-        f'<path d="M{cx - R} {cy}H{cx + R}M{cx} {cy - R}V{cy + R}" '
-        f'stroke="{C["accent"]}" stroke-opacity=".18" fill="none"/>'
-    )
-    wedge = (
-        f"M{cx} {cy}L{cx + R} {cy}A{R} {R} 0 0 0 "
-        f"{cx + R * math.cos(a):.1f} {cy + R * math.sin(a):.1f}Z"
-    )
+    cross = f'<path d="M{cx - R} {cy}H{cx + R}M{cx} {cy - R}V{cy + R}" stroke="{C["accent"]}" stroke-opacity=".18" fill="none"/>'
+    wedge = f"M{cx} {cy}L{cx + R} {cy}A{R} {R} 0 0 0 {cx + R * math.cos(a):.1f} {cy + R * math.sin(a):.1f}Z"
     blips = "".join(
-        f'<circle class="blip" style="animation-delay:{d}s" cx="{x}" cy="{y}" r="3.5" fill="{C["good"]}"/>'
-        for x, y, d in ((cx + 44, cy - 40, 0.2), (cx - 54, cy + 24, 1.3), (cx + 12, cy + 68, 2.1))
+        f'<circle cx="{x}" cy="{y}" r="3.5" fill="{C["accent2"]}" opacity=".15">'
+        + loop("opacity", ".15;1;.15", 3, d)
+        + "</circle>"
+        for x, y, d in ((cx + 44, cy - 40, 0.2), (cx - 54, cy + 24, 1.3))
     )
+    ripples = ring_pulse(cx, cy, 6, R, C["accent"], 5, 1, 1.5, 0.5)
     defs = f"""
 <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{C['bg']}"/><stop offset="1" stop-color="{C['bg2']}"/></linearGradient>
-<radialGradient id="glow" cx="{cx}" cy="{cy}" r="260" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{C['accent']}" stop-opacity=".28"/><stop offset="1" stop-color="{C['accent']}" stop-opacity="0"/></radialGradient>
-<radialGradient id="sweepFill" cx="{cx}" cy="{cy}" r="{R}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{C['accent']}" stop-opacity="0"/><stop offset="1" stop-color="{C['accent']}" stop-opacity=".5"/></radialGradient>
-<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="{C['accent']}" stroke-opacity=".07"/></pattern>
+<radialGradient id="glow" cx="{cx}" cy="{cy}" r="260" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{C['accent']}" stop-opacity=".30"/><stop offset="1" stop-color="{C['accent']}" stop-opacity="0"/></radialGradient>
+<radialGradient id="sweepFill" cx="{cx}" cy="{cy}" r="{R}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{C['accent']}" stop-opacity="0"/><stop offset="1" stop-color="{C['accent']}" stop-opacity=".55"/></radialGradient>
+<linearGradient id="bar" x1="0" x2="1"><stop offset="0" stop-color="{C['accent']}"/><stop offset="1" stop-color="{C['accent2']}"/></linearGradient>
+<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="{C['accent']}" stroke-opacity=".08"/></pattern>
 <clipPath id="round"><rect width="{w}" height="{h}" rx="20"/></clipPath>
+<clipPath id="underline"><rect x="44" y="140" width="190" height="4" rx="2"/></clipPath>
+{SHINE_DEF}
 """
+    status = (
+        f'<circle cx="50" cy="194" r="4" fill="{C["good"]}"/>'
+        + ring_pulse(50, 194, 4, 13, C["good"], 2.0, 0, 1.5, 0.8)
+        + T(
+            64, 198,
+            f"LAST COMMIT {ago(ctx['last_commit']).upper()}" if ctx.get("last_commit") else "AUTO-UPDATED EVERY 6 HOURS",
+            11, C["good"], bold=True, extra='letter-spacing="2"',
+        )
+    )
     body = (
         f'<g clip-path="url(#round)">'
         f'<rect width="{w}" height="{h}" fill="url(#bg)"/>'
         f'<rect width="{w}" height="{h}" fill="url(#grid)"/>'
         f'<rect width="{w}" height="{h}" fill="url(#glow)"/>'
-        f"{rings}{cross}"
-        f'<circle class="ping" cx="{cx}" cy="{cy}" r="{R}" fill="none" stroke="{C["accent"]}" stroke-width="1.5"/>'
-        f'<g class="sweep"><path d="{wedge}" fill="url(#sweepFill)"/>'
+        f"{rings}{cross}{ripples}"
+        f'<g><animateTransform attributeName="transform" type="rotate" from="0 {cx} {cy}" to="360 {cx} {cy}" dur="6s" repeatCount="indefinite"/>'
+        f'<path d="{wedge}" fill="url(#sweepFill)"/>'
         f'<path d="M{cx} {cy}L{cx + R} {cy}" stroke="{C["accent"]}" stroke-width="1.5"/></g>'
-        f'<circle cx="{cx}" cy="{cy}" r="4" fill="{C["accent"]}"/>{blips}</g>'
+        f'<circle cx="{cx}" cy="{cy}" r="4" fill="{C["accent"]}"/>{blips}'
+        # the title underline: grows in, then a highlight keeps sliding along it
+        + grow_rect(44, 140, 190, 4, 2, "url(#bar)", 0.6)
+        + "</g>"
         f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="19.5" fill="none" stroke="{C["line"]}"/>'
-        + fu(T(44, 70, "SMART HOME SECURITY  ·  COURSE PROJECT", 12, C["accent"], bold=True, extra='letter-spacing="3"'), 0.10)
+        + fu(T(44, 70, "SMART HOME SECURITY  ·  COURSE PROJECT", 12, C["accent2"], bold=True, extra='letter-spacing="3"'), 0.10)
         + fu(T(44, 128, ORG, 44, C["text"], bold=True, mono=True), 0.25)
         + fu(
             T(
-                44, 162,
+                44, 172,
                 f"{len(REPOS)} repositories  ·  {len(ctx['names'])} contributors  ·  {fmt(ctx['total_commits'])} commits",
                 17, C["muted"],
             ),
             0.40,
         )
-        + fu(
-            f'<circle class="pulse" cx="50" cy="194" r="4" fill="{C["good"]}"/>'
-            f'<circle cx="50" cy="194" r="4" fill="{C["good"]}"/>'
-            + T(
-                64, 198,
-                f"LAST COMMIT {ago(ctx['last_commit']).upper()}" if ctx.get("last_commit") else "AUTO-UPDATED EVERY 6 HOURS",
-                11, C["good"], bold=True, extra='letter-spacing="2"',
-            ),
-            0.55,
-        )
+        + fu(status, 0.55)
     )
     return svg_doc(w, h, f"{ORG} organisation banner", body, defs)
 
@@ -734,19 +822,20 @@ def svg_stats(ctx):
             "SOURCE LINES",
             compact(ctx["source_lines"]) if ctx.get("source_lines") is not None else "–",
             "current · default branches" if ctx.get("source_lines") is not None else "not calculated",
-            C["good"],
+            C["accent2"],
         ),
         ("CONTRIBUTORS", str(len(ctx["names"])), f"{ctx['active30']} active in last 30 days", C["gold"]),
         ("REPOSITORIES", str(len(REPOS)), f"top: {trunc(ctx['top_repo'], 16)}", C["pink"]),
     ]
     body = ""
-    defs = "".join(f'<linearGradient id="tile{i}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="{col}" stop-opacity=".16"/><stop offset="1" stop-color="{C["panel"]}" stop-opacity="0"/></linearGradient>' for i, (_, _, _, col) in enumerate(tiles))
+    defs = SHINE_DEF + "".join(f'<clipPath id="tc{i}"><rect width="{tw:.1f}" height="{h}" rx="16"/></clipPath>' for i in range(len(tiles)))
+    defs += "".join(f'<linearGradient id="tile{i}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="{col}" stop-opacity=".18"/><stop offset="1" stop-color="{C["panel"]}" stop-opacity="0"/></linearGradient>' for i, (_, _, _, col) in enumerate(tiles))
     for i, (label, value, sub, col) in enumerate(tiles):
         x = i * (tw + gap)
         inner = (
             f'<rect x=".5" y=".5" width="{tw - 1:.1f}" height="{h - 1}" rx="16" fill="{C["panel"]}" stroke="{C["line"]}"/>'
             f'<rect x="1" y="1" width="{tw - 2:.1f}" height="{h - 2}" rx="15" fill="url(#tile{i})"/>'
-            f'<rect class="grow" style="animation-delay:{0.3 + i * 0.08:.2f}s" x="20" y="0" width="38" height="3.5" rx="1.75" fill="{col}"/>'
+            + grow_rect(20, 0, 38, 3.5, 1.75, col, 0.3 + i * 0.08)
             + T(20, 34, label, 11, C["muted"], bold=True, extra='letter-spacing="2"')
             + T(20, 74, value, 36, C["text"], bold=True)
             + T(20, 98, sub, 12, C["muted"])
@@ -769,10 +858,7 @@ def svg_leaderboard(ctx, avatars):
     bx, bw = 360, 420
     medals = [C["gold"], C["silver"], C["bronze"]]
 
-    defs = (
-        '<linearGradient id="shineGrad" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
-        '<stop offset=".5" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-    )
+    defs = SHINE_DEF
     body = panel(W, h)
     body += T(28, 38, "COMMITS BY CONTRIBUTOR", 11, C["muted"], bold=True, extra='letter-spacing="2"')
     body += T(W - 28, 38, f"{fmt(ctx['total_commits'])} total", 12, C["muted"], anchor="end")
@@ -794,11 +880,7 @@ def svg_leaderboard(ctx, avatars):
 
         mc = medals[i] if i < 3 else C["panel2"]
         tc = C["bg"] if i < 3 else C["muted"]
-        row += (
-            f'<g class="pop" style="animation-delay:{d0 + 0.1:.2f}s"><circle cx="42" cy="{cy}" r="14" fill="{mc}"/>'
-            + T(42, cy + 5, i + 1, 14, tc, "middle", bold=True)
-            + "</g>"
-        )
+        row += pop_circle(42, cy, 14, mc, d0 + 0.1) + fade(T(42, cy + 5, i + 1, 14, tc, "middle", bold=True), d0 + 0.3, 0.3)
 
         av = avatars.get(p)
         if av:
@@ -815,17 +897,8 @@ def svg_leaderboard(ctx, avatars):
         row += T(126, cy + 16, meta, 12, C["muted"])
 
         fw = max(4, bw * cnt / mx)
-        row += (
-            f'<rect x="{bx}" y="{cy - 6}" width="{bw}" height="12" rx="6" fill="{C["panel2"]}"/>'
-            f'<rect class="grow" style="animation-delay:{d0 + 0.2:.2f}s" x="{bx}" y="{cy - 6}" '
-            f'width="{fw:.1f}" height="12" rx="6" fill="url(#bar{i})"/>'
-        )
-        if i == 0:  # a slow highlight sweeps over the leader's bar
-            defs += f'<clipPath id="barclip"><rect x="{bx}" y="{cy - 6}" width="{fw:.1f}" height="12" rx="6"/></clipPath>'
-            row += (
-                f'<g clip-path="url(#barclip)"><rect class="shine" x="{bx}" y="{cy - 6}" width="90" height="12" '
-                f'fill="url(#shineGrad)"/></g>'
-            )
+        row += f'<rect x="{bx}" y="{cy - 6}" width="{bw}" height="12" rx="6" fill="{C["panel2"]}"/>'
+        row += grow_rect(bx, cy - 6, f"{fw:.1f}", 12, 6, f"url(#bar{i})", d0 + 0.2)
         row += T(W - 28, cy + 7, fmt(cnt), 20, C["text"], "end", bold=True)
         body += fu(row, d0)
 
@@ -857,8 +930,8 @@ def svg_activity(ctx):
     today = datetime.now(timezone.utc).date()
     dates = [today - timedelta(days=i) for i in range(27, -1, -1)]
     counts = [ctx["days"].get(date, 0) for date in dates]
-    w, h = W, 370
-    x0, x1, y0, y1 = 62, W - 38, 127, 273
+    w, h = W, 300
+    x0, x1, y0, y1 = 62, W - 38, 100, 242
     step, ymax = nice_axis(max(counts, default=0) or 1)
     def X(i):
         return x0 + (x1 - x0) * i / 27
@@ -867,17 +940,15 @@ def svg_activity(ctx):
     body = panel(w, h)
     body += T(28, 32, "ACTIVITY  /  LAST 28 DAYS", 11, C["accent"], bold=True, extra='letter-spacing="2"')
     body += T(28, 56, f"{dates[0].strftime('%d %b')} – {dates[-1].strftime('%d %b %Y')}  ·  UTC", 12, C["muted"])
-    metrics = [("TOTAL", fmt(sum(counts)), C["text"]), ("DAILY AVG", f"{sum(counts)/28:.1f}", C["text"]), ("BEST DAY", str(max(counts)), C["good"])]
+    metrics = [("TOTAL", fmt(sum(counts)), C["text"]), ("BEST DAY", str(max(counts)), C["accent2"])]
     for i, (label, value, col) in enumerate(metrics):
-        x = W - 335 + i * 105
-        body += f'<rect x="{x}" y="18" width="94" height="54" rx="10" fill="{C["panel2"]}" stroke="{C["line"]}"/>'
-        body += T(x + 10, 34, label, 8, C["muted"], bold=True, extra='letter-spacing="1"')
-        body += T(x + 10, 60, value, 20, col, bold=True)
-    for week in range(4):
-        start = max(x0 - 13, X(week*7) - 13)
-        end = min(x1 + 13, X(week*7 + 6) + 13)
-        body += f'<rect x="{start:.1f}" y="{y0-14}" width="{end-start:.1f}" height="{y1-y0+27}" rx="9" fill="{C["panel2"]}" fill-opacity="{.38 if week%2==0 else .16}"/>'
-        body += T((start + end)/2, y0 - 24, f"WEEK {week+1}", 8, C["muted"], "middle", bold=True, extra='letter-spacing="1"')
+        x = W - 230 + i * 105
+        body += fu(
+            f'<rect x="{x}" y="18" width="94" height="54" rx="10" fill="{C["panel2"]}" stroke="{C["line"]}"/>'
+            + T(x + 10, 34, label, 8, C["muted"], bold=True, extra='letter-spacing="1"')
+            + T(x + 10, 60, value, 20, col, bold=True),
+            0.1 + i * 0.1,
+        )
     for k in range(5):
         value = step * k
         y = Y(value)
@@ -890,17 +961,26 @@ def svg_activity(ctx):
         mid = (x_prev + x) / 2
         path += f" C{mid:.2f},{y_prev:.2f} {mid:.2f},{y:.2f} {x:.2f},{y:.2f}"
     fill_path = path + f" L{x1:.2f},{y1:.2f} L{x0:.2f},{y1:.2f} Z"
-    defs = f'<linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="{C["accent"]}" stop-opacity=".35"/><stop offset="1" stop-color="{C["accent"]}" stop-opacity="0"/></linearGradient>'
-    body += f'<path d="{fill_path}" fill="url(#activityFill)"/>'
-    body += f'<path d="{path}" fill="none" stroke="{C["accent"]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'
+    defs = f'<linearGradient id="lineGrad" x1="0" x2="1"><stop offset="0" stop-color="{C["accent"]}"/><stop offset="1" stop-color="{C["accent2"]}"/></linearGradient>'
+    defs += f'<linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="{C["accent"]}" stop-opacity=".35"/><stop offset="1" stop-color="{C["accent"]}" stop-opacity="0"/></linearGradient>'
+    body += f'<path d="{fill_path}" fill="url(#activityFill)">' + smil("opacity", 0, 1, 1.0, 1.2, False) + "</path>"
+    # the line draws itself (pathLength=1 lets one dash value work for any length)
+    body += (
+        f'<path d="{path}" pathLength="1" stroke-dasharray="1" fill="none" stroke="url(#lineGrad)" stroke-width="3" '
+        f'stroke-linejoin="round" stroke-linecap="round">' + smil("stroke-dashoffset", 1, 0, 0.2, 1.8, False) + "</path>"
+    )
     for i, (date, count) in enumerate(zip(dates, counts)):
         x, y = points[i]
         color = C["good"] if date == today else C["accent"]
-        body += f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{5 if date == today else 3}" fill="{color}" stroke="{C["panel"]}" stroke-width="1.5"><title>{date.isoformat()}: {count} {"commit" if count == 1 else "commits"}</title></circle>'
-        body += T(x, y1 + 20, date.strftime("%a")[0], 9, C["muted"], "middle")
-        body += T(x, y1 + 36, date.strftime("%d"), 10, C["good"] if date == today else C["muted"], "middle", bold=date == today)
-    body += T(28, 348, "WEEKDAY / DATE", 9, C["muted"], bold=True, extra='letter-spacing="1"')
-    body += T(w - 28, 348, "●  TODAY", 9, C["good"], "end", bold=True, extra='letter-spacing="1"')
+        rr = 5 if date == today else 3
+        body += (
+            f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{rr}" fill="{color}" stroke="{C["panel"]}" stroke-width="1.5">'
+            + _hold("r", 0, 0.5 + i * 0.05)
+            + f'<animate attributeName="r" values="0;{rr * 1.5};{rr}" keyTimes="0;.7;1" begin="{0.5 + i * 0.05:.2f}s" dur="0.5s" fill="freeze"/>'
+            + f'<title>{date.isoformat()}: {count} {"commit" if count == 1 else "commits"}</title></circle>'
+        )
+        if date == today or (date.weekday() == 0 and (today - date).days > 2):  # only Mondays and today are labelled
+            body += T(x, y1 + 24, date.strftime("%d %b") if date != today else "today", 10, C["good"] if date == today else C["muted"], "middle", bold=date == today)
     return svg_doc(w, h, "Daily commits over the last 28 days, UTC", body, defs)
 
 
@@ -909,7 +989,7 @@ def svg_daily_podium(ctx, avatars=None):
     ranked = sorted(ctx["daily_commits"].items(), key=lambda kv: (-kv[1], kv[0].casefold()))[:3]
     w, h = W, 340
     avatars = avatars or {}
-    defs = ""
+    defs = SHINE_DEF
     body = panel(w, h)
     body += T(28, 34, "DAILY PODIUM", 11, C["muted"], bold=True, extra='letter-spacing="2"')
     body += T(w - 28, 34, ctx["today"] + " · UTC", 12, C["muted"], "end")
@@ -924,21 +1004,24 @@ def svg_daily_podium(ctx, avatars=None):
         name, count = ranked[rank_index]
         bw, bottom = 200, 298
         cx = x + bw/2
-        body += f'<rect x="{x}" y="{top}" width="{bw}" height="{bottom-top}" rx="14" fill="{C["panel2"]}" stroke="{color}" stroke-opacity=".65"/>'
-        body += f'<rect x="{x}" y="{top}" width="{bw}" height="4" rx="2" fill="{color}"/>'
+        dly = 0.15 + rank_index * 0.25
+        body += rise_rect(x, top, bw, bottom - top, 14, C["panel2"], dly, f'stroke="{color}" stroke-opacity=".65"', 0.9)
+        body += grow_rect(x, top, bw, 4, 2, color, dly + 0.7)
+        part = ""
         avatar = avatars.get(name)
         if avatar:
             clip = f"podium-avatar-{rank_index}"
             defs += f'<clipPath id="{clip}"><circle cx="{cx}" cy="{top-42}" r="19"/></clipPath>'
-            body += f'<image x="{cx-19}" y="{top-61}" width="38" height="38" xlink:href="{avatar}" clip-path="url(#{clip})"/>'
+            part += f'<image x="{cx-19}" y="{top-61}" width="38" height="38" xlink:href="{avatar}" clip-path="url(#{clip})"/>'
         else:
-            body += f'<circle cx="{cx}" cy="{top-42}" r="19" fill="{color}" fill-opacity=".18"/>'
-            body += T(cx, top-36, initials(name), 12, color, "middle", bold=True)
-        body += f'<circle cx="{cx}" cy="{top-42}" r="19.5" fill="none" stroke="{color}" stroke-width="2"/>'
-        body += T(cx, top-12, trunc(name, 24), 13, C["text"], "middle", bold=True)
-        body += T(cx, top+40, f"#{rank_index+1}", 29, color, "middle", bold=True)
-        body += T(cx, top+66, f"{count} {'commit' if count == 1 else 'commits'}", 13, C["text"], "middle")
-        body += T(cx, top+86, f"+{fmt(ctx['daily_added'].get(name, 0))}  /  −{fmt(ctx['daily_deleted'].get(name, 0))}", 11, C["muted"], "middle")
+            part += f'<circle cx="{cx}" cy="{top-42}" r="19" fill="{color}" fill-opacity=".18"/>'
+            part += T(cx, top-36, initials(name), 12, color, "middle", bold=True)
+        part += f'<circle cx="{cx}" cy="{top-42}" r="19.5" fill="none" stroke="{color}" stroke-width="2"/>'
+        part += T(cx, top-12, trunc(name, 24), 13, C["text"], "middle", bold=True)
+        part += T(cx, top+40, f"#{rank_index+1}", 29, color, "middle", bold=True)
+        part += T(cx, top+66, f"{count} {'commit' if count == 1 else 'commits'}", 13, C["text"], "middle")
+        part += T(cx, top+86, f"+{fmt(ctx['daily_added'].get(name, 0))}  /  −{fmt(ctx['daily_deleted'].get(name, 0))}", 11, C["muted"], "middle")
+        body += fade(part, dly + 0.7, 0.6)
     return svg_doc(w, h, "Daily commits podium", body, defs)
 
 
@@ -969,15 +1052,11 @@ def svg_punchcard(ctx):
             cx = x0 + hr * colw + colw / 2
             if c:
                 r = 2.5 + 11 * math.sqrt(c / mx)
-                body += (
-                    f'<circle class="pop" style="animation-delay:{hr * 0.02 + d * 0.05:.2f}s" cx="{cx:.1f}" cy="{cy:.1f}" '
-                    f'r="{r:.1f}" fill="{C["accent"]}" fill-opacity="{0.35 + 0.65 * math.sqrt(c / mx):.2f}"/>'
-                )
-                if best and (d, hr) == best[0]:  # busiest slot sends out a slow ping
-                    body += (
-                        f'<circle class="pulse" style="animation-delay:1.6s" cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" '
-                        f'fill="none" stroke="{C["accent"]}" stroke-width="1.5"/>'
-                    )
+                body += pop_circle(f"{cx:.1f}", f"{cy:.1f}", f"{r:.1f}", C["accent"], hr * 0.02 + d * 0.05,
+                                   f'fill-opacity="{0.35 + 0.65 * math.sqrt(c / mx):.2f}"')
+                if best and (d, hr) == best[0]:  # busiest slot sends out slow pings
+                    body += ring_pulse(f"{cx:.1f}", f"{cy:.1f}", f"{r:.1f}", f"{r + 14:.1f}", C["accent2"], 2.4, 1.6, 1.5, 0.9)
+                    body += ring_pulse(f"{cx:.1f}", f"{cy:.1f}", f"{r:.1f}", f"{r + 14:.1f}", C["accent2"], 2.4, 2.8, 1.5, 0.9)
             else:
                 body += f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="1.6" fill="{C["line"]}"/>'
 
@@ -1055,6 +1134,14 @@ def svg_matrix(ctx):
         body += T(gx + j * colw + colw / 2, fy + 26, fmt(ctx["by_person"][p]), 13, ctx["color"][p], "middle", bold=True)
     body += T(W - pad, fy + 26, fmt(ctx["total_commits"]), 15, C["accent"], "end", bold=True)
 
+    # a faint scanner line sweeps the grid so the heatmap feels alive
+    gh = len(REPOS) * row_h
+    body += (
+        f'<rect x="{gx}" y="{head_h}" width="3" height="{gh}" rx="1.5" fill="{C["accent2"]}" opacity="0">'
+        + f'<animateTransform attributeName="transform" type="translate" values="0 0;{colw * len(people) - 3:.1f} 0" dur="5s" begin="2s" repeatCount="indefinite"/>'
+        + loop("opacity", "0;.5;.5;0", 5, 2, "0;.1;.9;1")
+        + "</rect>"
+    )
     return svg_doc(W, h, "Contribution heatmap: commits per repository and contributor", body)
 
 
@@ -1091,11 +1178,17 @@ def svg_calendar(ctx):
             if date > today:
                 continue
             count = days.get(date, 0)
-            color = C["panel2"] if not count else C["good"]
+            color = C["panel2"] if not count else C["accent"]
             op = 1 if not count else 0.25 + 0.75 * math.sqrt(count / max_count)
+            dly = col * 0.03 + day * 0.012
             body += (f'<rect x="{x:.1f}" y="{top + day * row}" width="{cell - 4:.1f}" height="18" rx="4" '
-                     f'fill="{color}" fill-opacity="{op:.2f}"><title>{date}: {count} commits</title></rect>')
-    body += T(28, 248, "Darker = fewer commits", 10, C["muted"])
+                     f'fill="{color}" fill-opacity="{op:.2f}">'
+                     + smil("fill-opacity", 0, f"{op:.2f}", dly, 0.5, False)
+                     + f"<title>{date}: {count} commits</title></rect>")
+            if date == today:  # today is outlined, not blinking
+                body += (f'<rect x="{x - 1.5:.1f}" y="{top + day * row - 1.5}" width="{cell - 1:.1f}" height="21" rx="5.5" '
+                         f'fill="none" stroke="{C["accent2"]}" stroke-width="1.5"/>')
+    body += T(28, 248, "Brighter = more commits", 10, C["muted"])
     return svg_doc(W, h, "UTC commit calendar", body)
 
 
@@ -1135,7 +1228,7 @@ def svg_repos(ctx):
             dot = C["good"] if age <= 7 else (C["gold"] if age <= 30 else C["muted"])
             last_txt = f"last commit {ago(last, now)}"
             if age <= 7:
-                pulse = f'<circle class="pulse" style="animation-delay:{i * 0.3:.1f}s" cx="26" cy="{ch - 18}" r="3.5" fill="{dot}"/>'
+                pulse = ""
         else:
             dot, last_txt = C["line"], "no commits"
 
@@ -1160,19 +1253,20 @@ def svg_repos(ctx):
             segs.append((OTHERS_COLOR, others))
         inner += f'<rect x="20" y="{by}" width="{cw - 40:.1f}" height="6" rx="3" fill="{C["panel2"]}"/>'
         if total:
-            inner += f'<g clip-path="url(#rc{i})"><g class="grow" style="animation-delay:{i * 0.08 + 0.25:.2f}s">'
-            sx = 20.0
-            for col, c in segs:
+            inner += f'<g clip-path="url(#rc{i})">'
+            sx, t = 20.0, i * 0.08 + 0.25
+            for col, c in segs:  # segments grow one after another, left to right
                 sw = (cw - 40) * c / total
-                inner += f'<rect x="{sx:.2f}" y="{by}" width="{sw + 0.5:.2f}" height="6" fill="{col}"/>'
+                inner += grow_rect(f"{sx:.2f}", by, f"{sw + 0.5:.2f}", 6, 0, col, t)
+                t += 0.9 * c / total
                 sx += sw
-            inner += "</g></g>"
+            inner += "</g>"
 
         series = [ctx["repo_weeks"].get(repo, {}).get(week_of(now) - timedelta(weeks=k), 0) for k in reversed(range(8))]
         peak = max(series) or 1
         for k, value in enumerate(series):
             bh = max(2, 14 * value / peak)
-            inner += f'<rect x="{cw - 93 + k * 9:.1f}" y="{ch - 13 - bh:.1f}" width="6" height="{bh:.1f}" rx="2" fill="{C["accent"] if value else C["line"]}"/>'
+            inner += rise_rect(f"{cw - 93 + k * 9:.1f}", f"{ch - 13 - bh:.1f}", 6, f"{bh:.1f}", 2, C["accent"] if value else C["line"], 0.5 + i * 0.08 + k * 0.05, "", 0.6)
         inner += pulse + f'<circle cx="26" cy="{ch - 18}" r="3.5" fill="{dot}"/>' + T(36, ch - 14, last_txt, 11.5, C["muted"])
         body += f'<g transform="translate({x:.1f},{y:.1f})">{fu(inner, i * 0.08)}</g>'
 
@@ -1190,7 +1284,7 @@ def shield(label, msg, color, link=None):
     def e(s):
         return quote(s.replace("-", "--").replace("_", "__").replace(" ", "_"), safe="_-")
 
-    url = f"https://img.shields.io/badge/{e(label)}-{e(msg)}-{color}?style=flat-square&labelColor=0B1020"
+    url = f"https://img.shields.io/badge/{e(label)}-{e(msg)}-{color}?style=flat-square&labelColor=222222"
     img = f"![{label}: {msg}]({url})"
     return f"[{img}]({link})" if link else img
 
@@ -1210,27 +1304,109 @@ def asset_url(name, rev):
 TS_RE = re.compile(r"^<sub>Last updated:.*$", re.M)
 
 
+def dashboard_url():
+    """Public URL of the Pages dashboard. Override with DASHBOARD_URL if yours differs."""
+    explicit = os.environ.get("DASHBOARD_URL", "").strip()
+    if explicit:
+        return explicit.rstrip("/") + "/"
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if "/" in repo:
+        owner, name = repo.split("/", 1)
+        return f"https://{owner.lower()}.github.io/{name}/"
+    return f"https://{ORG.lower()}.github.io/.github/"
+
+
+LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
+
+
+def person_color(i):
+    if i < len(PERSON_COLORS):
+        return PERSON_COLORS[i]
+    return f"hsl({(i * 137) % 360} 70% 65%)"  # golden-angle hues so extra people stay distinguishable
+
+
+def build_data(ctx):
+    """Everything the interactive dashboard needs, as plain JSON-able data (public repos only)."""
+    names = ctx["names"]
+    pidx = {n: i for i, n in enumerate(names)}
+    ridx = {r: i for i, r in enumerate(REPOS)}
+    commits = []
+    for repo, lst in ctx["raw_commits"].items():
+        if repo not in ridx:
+            continue
+        refs = COMMIT_REFS.get(repo) or []
+        if refs:
+            for sha, login, when in refs:
+                if login in pidx:
+                    commits.append([pidx[login], ridx[repo], int(when.timestamp()), sha, COMMIT_MSGS.get((repo, sha), "")])
+        else:  # demo mode / no SHA information
+            for login, when in lst:
+                if login in pidx:
+                    commits.append([pidx[login], ridx[repo], int(when.timestamp()), "", ""])
+    commits.sort(key=lambda c: -c[2])
+    lines = {}
+    for repo, per in ctx["line_stats"].items():
+        if repo not in ridx:
+            continue
+        for login, v in per.items():
+            if login in pidx:
+                lines.setdefault(str(ridx[repo]), {})[str(pidx[login])] = [v["added"], v["deleted"]]
+    return {
+        "org": ORG,
+        "version": __version__,
+        "generated": int(datetime.now(timezone.utc).timestamp()),
+        "tz": ctx["tz_label"],
+        "source_lines": ctx.get("source_lines"),
+        "people": [{"login": n, "color": person_color(i), "commits": ctx["by_person"][n]} for i, n in enumerate(names)],
+        "repos": [
+            {
+                "name": r,
+                "desc": REPO_META.get(r, {}).get("desc", ""),
+                "language": REPO_META.get(r, {}).get("language", "–"),
+                "url": f"https://github.com/{ORG}/{r}",
+            }
+            for r in REPOS
+        ],
+        "commits": commits,
+        "lines": lines,
+    }
+
+
+def build_dashboard(data):
+    with open(TEMPLATE_PATH, encoding="utf-8") as f:
+        tpl = f.read()
+    marker = "/*__DATA__*/null"
+    if marker not in tpl:
+        raise RuntimeError("dashboard.html lost its data placeholder")
+    # "<" is escaped so commit messages can never close the <script> tag
+    blob = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    return tpl.replace(marker, blob, 1)
+
+
 def build_readme(ctx, rev):
-    def img(name, alt):
-        return f'<img src="{asset_url(name, rev)}" alt="{esc(alt)}" width="100%">'
+    dash = dashboard_url()
+
+    def img(name, alt, link=True):
+        tag = f'<img src="{asset_url(name, rev)}" alt="{esc(alt)}" width="100%">'
+        return f'<a href="{esc(dash)}" title="Open the interactive dashboard">{tag}</a>' if link else tag
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     badges = " ".join(
         [
-            shield("README", "AI-assisted", "7C9DFF", "#ai-disclosure"),
-            shield("stats", "auto-updated every 6h", "5EE6A8"),
+            shield("Dashboard", "open interactive version", "F6821F", dash),
+            shield("README", "AI-assisted", "FBAD41", "#ai-disclosure"),
         ]
     )
 
     # accessible / searchable tables
+    def user_link(name):
+        return f"[{name}](https://github.com/{name})" if LOGIN_RE.match(name) else esc(name)
+
     lb = "| # | Contributor | Commits | Repos | Added | Deleted | Net |\n|:-:|---|--:|:-:|--:|--:|--:|\n"
     for i, (name, cnt) in enumerate(ctx["ranked"], 1):
         a, d = ctx["added"].get(name, 0), ctx["deleted"].get(name, 0)
-        lb += (
-            f"| {i} | [{name}](https://github.com/{name}) | {cnt} | {len(ctx['person_repos'][name])}/{len(REPOS)} "
-            f"| {a:,} | {d:,} | {a - d:,} |\n"
-        )
+        lb += f"| {i} | {user_link(name)} | {cnt} | {len(ctx['person_repos'][name])}/{len(REPOS)} | {a:,} | {d:,} | {a - d:,} |\n"
 
     names = ctx["names"]
     mt = "| Repository | " + " | ".join(names) + " | Total |\n|---|" + "|".join([":-:"] * len(names)) + "|:-:|\n"
@@ -1246,9 +1422,37 @@ def build_readme(ctx, rev):
 
     links = " · ".join(f"[`{r}`](https://github.com/{ORG}/{r})" for r in REPOS)
 
+    # expandable contributor cards (the most interactivity a README allows: <details>)
+    total = max(1, ctx["total_commits"])
+    now_dt = datetime.now(timezone.utc)
+    cards = []
+    for name, cnt in ctx["ranked"]:
+        avatar = f'<img src="https://github.com/{quote(name)}.png?size=40" width="20" height="20" align="absmiddle"> ' if LOGIN_RE.match(name) else ""
+        repos_in = ", ".join(f"`{r}` ({ctx['repo_rows'][r][name]})" for r in REPOS if ctx["repo_rows"].get(r, {}).get(name)) or "–"
+        last = ago(ctx["last_seen"][name], now_dt) if name in ctx.get("last_seen", {}) else "–"
+        a, d = ctx["added"].get(name, 0), ctx["deleted"].get(name, 0)
+        cards.append(
+            f"<details>\n<summary>{avatar}<b>{esc(name)}</b> · {cnt} commits ({cnt * 100 / total:.0f}%)</summary>\n\n"
+            f"- **Repos:** {repos_in}\n- **Last commit:** {last}\n- **Lines (historical):** +{a:,} / −{d:,}\n- **Profile:** {user_link(name)}\n\n</details>"
+        )
+    contributor_cards = "\n".join(cards)
+
+    repo_cards = []
+    for r in REPOS:
+        meta = REPO_META.get(r, {})
+        rows = sorted(ctx["repo_rows"].get(r, {}).items(), key=lambda kv: (-kv[1], kv[0].lower()))[:3]
+        top = ", ".join(f"{esc(n)} ({c})" for n, c in rows) or "–"
+        last = ago(ctx["repo_last"][r], now_dt) if r in ctx["repo_last"] else "no commits"
+        base = f"https://github.com/{ORG}/{r}"
+        repo_cards.append(
+            f"<details>\n<summary><b>{esc(r)}</b> · {esc(meta.get('language', '–'))} · {ctx['repo_totals'].get(r, 0)} commits · last {last}</summary>\n\n"
+            f"{esc(meta.get('desc', ''))}\n\n- **Top contributors:** {top}\n- **Links:** [code]({base}) · [commits]({base}/commits) · [issues]({base}/issues) · [pull requests]({base}/pulls)\n\n</details>"
+        )
+    repo_card_block = "\n".join(repo_cards)
+
     return f"""<div align="center">
 
-{img("banner.svg", f"{ORG} — smart home security course project")}
+{img("banner.svg", f"{ORG} — smart home security course project", link=False)}
 
 {badges}
 
@@ -1258,27 +1462,43 @@ def build_readme(ctx, rev):
 
 {img("stats.svg", "Key statistics")}
 
+> Charts here are static images (GitHub strips scripts from READMEs). For filters, tooltips and search, open the **[interactive dashboard]({dash})**.
+
 ## Contributors
 
 {img("leaderboard.svg", "Commits by contributor")}
+
+<details>
+<summary>Contributor details</summary>
+
+<br>
+
+{contributor_cards}
+
+</details>
 
 ## Activity
 
 {img("activity.svg", "Daily commits over the last 28 days, UTC")}
 
-{img("calendar.svg", "UTC commit calendar")}
-
 ## Repositories
-
-Public repositories belonging to this organization are discovered automatically, excluding the .github profile repository. Commits on all current branches are counted once per repository; deleted branches and external forks are excluded.
 
 {img("repos.svg", "Repository overview")}
 
+<details>
+<summary>Repository details</summary>
+
+<br>
+
+Public repositories of this organization are discovered automatically (the .github profile repo is excluded). Commits on all current branches count once per repository; deleted branches and external forks are excluded.
+
 {links}
 
-## Daily leaderboard
+<br>
 
-{img("daily-podium.svg", "Today’s top three contributors by commits")}
+{repo_card_block}
+
+</details>
 
 <details>
 <summary>Raw numbers (text version of the charts above)</summary>
@@ -1342,8 +1562,6 @@ def render_all(ctx, use_avatars=True):
         "stats.svg": svg_stats(ctx),
         "leaderboard.svg": svg_leaderboard(ctx, avatars),
         "activity.svg": svg_activity(ctx),
-        "daily-podium.svg": svg_daily_podium(ctx, avatars),
-        "calendar.svg": svg_calendar(ctx),
         "repos.svg": svg_repos(ctx),
     }
     rev = hashlib.sha1("".join(files[k] for k in sorted(files)).encode()).hexdigest()[:8]
@@ -1352,6 +1570,13 @@ def render_all(ctx, use_avatars=True):
     for name, content in files.items():
         changed |= write_if_changed(os.path.join(ASSETS_DIR, name), content)
     changed |= write_if_changed(README_PATH, build_readme(ctx, rev), ignore=TS_RE)
+    # Interactive dashboard: not committed, the workflow publishes SITE_DIR to GitHub Pages.
+    data = build_data(ctx)
+    os.makedirs(SITE_DIR, exist_ok=True)
+    with open(os.path.join(SITE_DIR, "index.html"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(build_dashboard(data))
+    open(os.path.join(SITE_DIR, ".nojekyll"), "w").close()
+    print(f"🧭 Dashboard written to {SITE_DIR}/index.html ({len(data['commits'])} commits)")
     print("✅ Wrote README + SVGs" if changed else "ℹ️  Nothing changed besides the timestamp, left files untouched.")
     return changed
 
@@ -1373,7 +1598,7 @@ def commit_changes():
 
 
 def main():
-    global README_PATH, ASSETS_DIR
+    global README_PATH, ASSETS_DIR, SITE_DIR
 
     ap = argparse.ArgumentParser(description="Generate the org stats README.")
     ap.add_argument("--demo", action="store_true", help="use synthetic data, no API calls, no git")
@@ -1384,6 +1609,7 @@ def main():
     if args.out:
         README_PATH = os.path.join(args.out, "README.md")
         ASSETS_DIR = os.path.join(args.out, "assets")
+        SITE_DIR = os.path.join(args.out, "site")
 
     daily_lines = {}
     source_lines = 0
