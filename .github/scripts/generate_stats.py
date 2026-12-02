@@ -328,7 +328,7 @@ def discover_repos():
         if langs is None:
             raise RuntimeError(f"Cannot obtain languages for {name}")
         language = max(langs, key=langs.get) if langs else "–"
-        REPO_META[name] = {"language": language, "desc": r.get("description") or "No description", "empty": r.get("size") == 0, "default_branch": r.get("default_branch") or "main"}
+        REPO_META[name] = {"language": language, "desc": r.get("description") or "No description", "empty": r.get("size") == 0, "archived": r.get("archived", False), "default_branch": r.get("default_branch") or "main"}
     return sorted((r["name"] for r in repos), key=str.casefold)
 
 
