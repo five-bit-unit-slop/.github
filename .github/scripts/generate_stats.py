@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-five-bit-unit-slop — contributor stats README generator            V3.0.0
+five-bit-unit-slop — contributor stats README generator            V3.1.0
 
 Pulls commit data from the GitHub REST API and renders a dashboard-style
 README out of generated SVG files (banner, stat tiles, leaderboard,
@@ -54,7 +54,7 @@ from xml.sax.saxutils import escape
 
 import requests
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Config

@@ -42,6 +42,8 @@ h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-
 .chip[aria-pressed=true]{opacity:1;border-color:var(--line)}
 .chip .sw{width:8px;height:8px;border-radius:50%;background:var(--c,var(--accent))}
 .chip:hover{opacity:1}
+#anti[aria-pressed=true]{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--onaccent);font-weight:700}
+.chip[hidden]{display:none}
 .chip img,.chip .ini{width:20px;height:20px;border-radius:50%;background:var(--panel2);display:inline-grid;place-items:center;font-size:9px;font-weight:700;object-fit:cover}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{background:var(--panel);border:0;padding:5px 12px;border-right:1px solid var(--line)}
@@ -122,6 +124,7 @@ header{padding-bottom:6px}
       <span class="seg" id="range"></span>
       <button class="btn" id="tzbtn" title="Switch between team time and your own timezone"></button>
       <details class="drop" id="repodrop"><summary class="btn" id="repolabel">All repos</summary><div class="menu row" id="repos"></div></details>
+      <button class="btn" id="anti" aria-pressed="false" title="Hide E-VDV-HU from every chart, table and total">Anti E-VDV-HU</button>
       <button class="btn" id="reset" style="margin-left:auto">Reset</button>
     </div>
   </div>
@@ -182,7 +185,10 @@ const validLogin = (s) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(s);
 const P = D.people, R = D.repos;
 const NOW = Math.max(Date.now(), D.generated * 1000);
 const S = {people: new Set(), repos: new Set(), range: 28, day: null, q: "", sort: "commits", dir: -1,
-           tz: "team", shown: 10, tab: "cal"};
+           tz: "team", shown: 10, tab: "cal", anti: false};
+const ANTI_LOGIN = "e-vdv-hu";
+const ANTI = P.findIndex(p => p.login.toLowerCase() === ANTI_LOGIN);
+const antiOn = (i) => S.anti && i === ANTI;
 const hdr = document.documentElement;
 
 let fmtDay, fmtParts, tzName;
@@ -208,7 +214,7 @@ const addDays = (key, n) => { const [y, m, d] = key.split("-").map(Number); retu
 const dow = (key) => { const [y, m, d] = key.split("-").map(Number); return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; };
 const prettyDay = (key) => { const [y, m, d] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC"}); };
 
-function okPR(c) { return (!S.people.size || S.people.has(c.p)) && (!S.repos.size || S.repos.has(c.r)); }
+function okPR(c) { return !antiOn(c.p) && (!S.people.size || S.people.has(c.p)) && (!S.repos.size || S.repos.has(c.r)); }
 function inRange(c) { return !S.range || c.t >= NOW - S.range * DAY; }
 const fPR = () => C.filter(okPR);
 const fRange = () => C.filter(c => okPR(c) && inRange(c));
@@ -268,7 +274,8 @@ function buildBar() {
 }
 function toggle(set, i) { set.has(i) ? set.delete(i) : set.add(i); }
 function syncBar() {
-  document.querySelectorAll("#people .chip").forEach(b => b.setAttribute("aria-pressed", String(!S.people.size || S.people.has(+b.dataset.i))));
+  document.querySelectorAll("#people .chip").forEach(b => { b.hidden = antiOn(+b.dataset.i); b.setAttribute("aria-pressed", String(!S.people.size || S.people.has(+b.dataset.i))); });
+  $("#anti").setAttribute("aria-pressed", String(S.anti)); $("#anti").hidden = ANTI < 0;
   document.querySelectorAll("#repos .chip").forEach(b => b.setAttribute("aria-pressed", String(!S.repos.size || S.repos.has(+b.dataset.i))));
   document.querySelectorAll("#range button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.v === S.range)));
   $("#tzbtn").textContent = S.tz === "team" ? D.tz : "My timezone";
@@ -298,7 +305,7 @@ function lineTotals() {
   let a = 0, d = 0;
   for (const [ri, per] of Object.entries(D.lines)) {
     if (S.repos.size && !S.repos.has(+ri)) continue;
-    for (const [pi, [x, y]] of Object.entries(per)) { if (S.people.size && !S.people.has(+pi)) continue; a += x; d += y; }
+    for (const [pi, [x, y]] of Object.entries(per)) { if (antiOn(+pi)) continue; if (S.people.size && !S.people.has(+pi)) continue; a += x; d += y; }
   }
   return [a, d];
 }
@@ -309,7 +316,7 @@ function renderKpis(list) {
   const [la, ld] = lineTotals();
   const k = [
     ["Commits", list.length, S.range ? `last ${S.range} days` : "all time"],
-    ["Contributors", people.size, `of ${P.length}`],
+    ["Contributors", people.size, `of ${P.length - (S.anti && ANTI >= 0 ? 1 : 0)}`],
     ["Streak", streak(fPR()), "consecutive days"],
     ["Lines added", la, `all time · ${fmt(ld)} deleted`],
   ];
@@ -371,12 +378,13 @@ function renderTimeline(list) {
 // ── leaderboard ──────────────────────────────────────────────────────────────
 function renderBoard(list) {
   const rows = P.map((p, i) => {
+    if (antiOn(i)) return null;
     const mine = list.filter(c => c.p === i);
     let a = 0, d = 0;
     for (const [ri, per] of Object.entries(D.lines)) { if (S.repos.size && !S.repos.has(+ri)) continue; const x = per[i]; if (x) { a += x[0]; d += x[1]; } }
     const all = C.filter(c => c.p === i);
     return {i, name: p.login, commits: mine.length, added: a, deleted: d, net: a - d, last: all.length ? all[0].t : 0};
-  }).filter(r => (!S.people.size || S.people.has(r.i)) && (r.commits || S.people.has(r.i)));
+  }).filter(r => r && (!S.people.size || S.people.has(r.i)) && (r.commits || S.people.has(r.i)));
   rows.sort((x, y) => (typeof x[S.sort] === "string" ? x[S.sort].localeCompare(y[S.sort]) : x[S.sort] - y[S.sort]) * S.dir || x.name.localeCompare(y.name));
   const max = Math.max(1, ...rows.map(r => r.commits));
   const th = (k, t) => el("th", S.sort === k ? {"aria-sort": S.dir < 0 ? "descending" : "ascending"} : {},
@@ -438,7 +446,7 @@ function renderPunch(list) {
 function renderMatrix(list) {
   const cnt = {}; list.forEach(c => { const k = c.r + "|" + c.p; cnt[k] = (cnt[k] || 0) + 1; });
   const peak = Math.max(1, ...Object.values(cnt));
-  const ps = P.map((_, i) => i).filter(i => !S.people.size || S.people.has(i));
+  const ps = P.map((_, i) => i).filter(i => !antiOn(i) && (!S.people.size || S.people.has(i)));
   const rs = R.map((_, i) => i).filter(i => !S.repos.size || S.repos.has(i));
   const cw = 44, ch = 28, lw = 140, hh = 70, w = lw + ps.length * cw + 6, h = hh + rs.length * ch + 4;
   const svg = el("svg", {viewBox: `0 0 ${w} ${h}`, style: `width:${Math.min(w, 560)}px;max-width:100%`, role: "img", "aria-label": "Commits per repository and person"});
@@ -512,6 +520,7 @@ function writeHash() {
   const p = new URLSearchParams();
   if (S.people.size) p.set("p", [...S.people].map(i => P[i].login).join(","));
   if (S.repos.size) p.set("r", [...S.repos].map(i => R[i].name).join(","));
+  if (S.anti) p.set("a", "1");
   if (S.range !== 28) p.set("t", S.range);
   if (S.day) p.set("d", S.day);
   if (S.tz !== "team") p.set("z", S.tz);
@@ -523,6 +532,7 @@ function readHash() {
   const pi = (p.get("p") || "").split(",").map(x => P.findIndex(q => q.login === x)).filter(i => i >= 0);
   const ri = (p.get("r") || "").split(",").map(x => R.findIndex(q => q.name === x)).filter(i => i >= 0);
   S.people = new Set(pi); S.repos = new Set(ri);
+  S.anti = p.get("a") === "1" && ANTI >= 0; if (S.anti) S.people.delete(ANTI);
   const t = p.get("t"); S.range = t === null ? 28 : ([0, 7, 28, 90].includes(+t) ? +t : 28);
   const d = p.get("d"); S.day = /^\d{4}-\d{2}-\d{2}$/.test(d || "") ? d : null;
   S.tz = p.get("z") === "local" ? "local" : "team"; S.q = (p.get("q") || "").slice(0, 100);
@@ -557,7 +567,8 @@ function init() {
   applyTheme(theme || (matchMedia("(prefers-color-scheme:light)").matches ? "light" : "dark"));
   $("#theme").addEventListener("click", () => applyTheme(hdr.dataset.theme === "dark" ? "light" : "dark"));
   $("#csv").addEventListener("click", csv);
-  $("#reset").addEventListener("click", () => { S.people = new Set(); S.repos = new Set(); S.range = 28; S.day = null; S.q = ""; $("#q").value = ""; S.shown = 10; render(); });
+  $("#anti").addEventListener("click", () => { S.anti = !S.anti; if (S.anti) S.people.delete(ANTI); S.day = null; render(); });
+  $("#reset").addEventListener("click", () => { S.anti = false; S.people = new Set(); S.repos = new Set(); S.range = 28; S.day = null; S.q = ""; $("#q").value = ""; S.shown = 10; render(); });
   $("#more").addEventListener("click", () => { S.shown += 50; renderFeed(); });
   let qt; $("#q").addEventListener("input", e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; S.shown = 10; renderFeed(); writeHash(); }, 150); });
   addEventListener("hashchange", () => { readHash(); setTz(); render(); });
