@@ -28,6 +28,16 @@ class StatsTests(unittest.TestCase):
             self.assertEqual(s.discover_repos(), ['new'])
             self.assertEqual(s.REPO_META['new']['language'], 'Python')
 
+    def test_discover_skips_dot_github_and_flags_archived(self):
+        def fake(path, **kwargs):
+            if path.startswith('/orgs/'):
+                return [dict(name='.github', private=False, owner={'login': s.ORG}, size=1),
+                        dict(name='old', private=False, archived=True, owner={'login': s.ORG}, size=1)]
+            return {}
+        with patch.object(s, 'fetch', side_effect=fake):
+            self.assertEqual(s.discover_repos(), ['old'])
+        self.assertTrue(s.REPO_META['old']['archived'])
+
     def test_lines_ignore_theme_and_previous_filename_and_count_today(self):
         now = datetime.now(timezone.utc)
         s.COMMIT_REFS['TKinter-application'] = [('abc', 'alex', now)]
