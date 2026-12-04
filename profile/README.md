@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=b1bcf4dc" alt="five-bit-unit-slop — smart home security course project" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=397aa66c" alt="five-bit-unit-slop — smart home security course project" width="100%">
 
 [![Dashboard: open interactive version](https://img.shields.io/badge/Dashboard-open_interactive_version-F6821F?style=flat-square&labelColor=222222)](https://five-bit-unit-slop.github.io/.github/) [![README: AI-assisted](https://img.shields.io/badge/README-AI--assisted-FBAD41?style=flat-square&labelColor=222222)](#ai-disclosure)
 
@@ -8,13 +8,13 @@
 
 <br>
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=b1bcf4dc" alt="Key statistics" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=397aa66c" alt="Key statistics" width="100%"></a>
 
 > Charts here are static images (GitHub strips scripts from READMEs). For filters, tooltips and search, open the **[interactive dashboard](https://five-bit-unit-slop.github.io/.github/)**.
 
 ## Contributors
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=b1bcf4dc" alt="Commits by contributor" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=397aa66c" alt="Commits by contributor" width="100%"></a>
 
 <details>
 <summary>Contributor details</summary>
@@ -22,11 +22,11 @@
 <br>
 
 <details>
-<summary><img src="https://github.com/E-VDV-HU.png?size=40" width="20" height="20" align="absmiddle"> <b>E-VDV-HU</b> · 244 commits (85%)</summary>
+<summary><img src="https://github.com/E-VDV-HU.png?size=40" width="20" height="20" align="absmiddle"> <b>E-VDV-HU</b> · 256 commits (85%)</summary>
 
-- **Repos:** `Azure-DB-Bridge` (13), `DMZ` (2), `MITM-server` (121), `PICO` (20), `ShowCase` (20), `Smart-System` (54), `TKinter-application` (14)
-- **Last commit:** 9h ago
-- **Lines (historical):** +26,684 / −9,864
+- **Repos:** `Azure-DB-Bridge` (13), `DMZ` (7), `MITM-server` (126), `PICO` (21), `ShowCase` (21), `Smart-System` (54), `TKinter-application` (14)
+- **Last commit:** 6h ago
+- **Lines (historical):** +27,713 / −10,041
 - **Profile:** [E-VDV-HU](https://github.com/E-VDV-HU)
 
 </details>
@@ -34,17 +34,17 @@
 <summary><img src="https://github.com/Xx-superIvar-xX.png?size=40" width="20" height="20" align="absmiddle"> <b>Xx-superIvar-xX</b> · 21 commits (7%)</summary>
 
 - **Repos:** `PICO` (15), `Smart-System` (5), `TKinter-application` (1)
-- **Last commit:** 2d ago
+- **Last commit:** 3d ago
 - **Lines (historical):** +602 / −37
 - **Profile:** [Xx-superIvar-xX](https://github.com/Xx-superIvar-xX)
 
 </details>
 <details>
-<summary><img src="https://github.com/midas735.png?size=40" width="20" height="20" align="absmiddle"> <b>midas735</b> · 18 commits (6%)</summary>
+<summary><img src="https://github.com/midas735.png?size=40" width="20" height="20" align="absmiddle"> <b>midas735</b> · 19 commits (6%)</summary>
 
-- **Repos:** `Smart-System` (2), `TKinter-application` (16)
-- **Last commit:** 2d ago
-- **Lines (historical):** +974 / −303
+- **Repos:** `Smart-System` (2), `TKinter-application` (17)
+- **Last commit:** 23h ago
+- **Lines (historical):** +975 / −303
 - **Profile:** [midas735](https://github.com/midas735)
 
 </details>
@@ -52,7 +52,7 @@
 <summary><img src="https://github.com/rrrahman030.png?size=40" width="20" height="20" align="absmiddle"> <b>rrrahman030</b> · 3 commits (1%)</summary>
 
 - **Repos:** `Smart-System` (3)
-- **Last commit:** 7d ago
+- **Last commit:** 8d ago
 - **Lines (historical):** +4 / −0
 - **Profile:** [rrrahman030](https://github.com/rrrahman030)
 
@@ -61,7 +61,7 @@
 <summary><b>5bus bot</b> · 1 commits (0%)</summary>
 
 - **Repos:** `TKinter-application` (1)
-- **Last commit:** 9d ago
+- **Last commit:** 10d ago
 - **Lines (historical):** +188 / −222
 - **Profile:** 5bus bot
 
@@ -80,11 +80,11 @@
 
 ## Activity
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=b1bcf4dc" alt="Daily commits over the last 28 days, UTC" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=397aa66c" alt="Daily commits over the last 28 days, UTC" width="100%"></a>
 
 ## Repositories
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=b1bcf4dc" alt="Repository overview" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=397aa66c" alt="Repository overview" width="100%"></a>
 
 <details>
 <summary>Repository details</summary>
@@ -98,7 +98,7 @@ Public repositories of this organization are discovered automatically (the .gith
 <br>
 
 <details>
-<summary><b>Azure-DB-Bridge</b> · JavaScript · 13 commits · last 7d ago</summary>
+<summary><b>Azure-DB-Bridge</b> · JavaScript · 13 commits · last 8d ago</summary>
 
 No description
 
@@ -107,43 +107,43 @@ No description
 
 </details>
 <details>
-<summary><b>DMZ</b> · Python · 2 commits · last 2w ago</summary>
+<summary><b>DMZ</b> · Python · 7 commits · last 6h ago</summary>
 
 DMZ pi hub
 
-- **Top contributors:** E-VDV-HU (2)
+- **Top contributors:** E-VDV-HU (7)
 - **Links:** [code](https://github.com/five-bit-unit-slop/DMZ) · [commits](https://github.com/five-bit-unit-slop/DMZ/commits) · [issues](https://github.com/five-bit-unit-slop/DMZ/issues) · [pull requests](https://github.com/five-bit-unit-slop/DMZ/pulls)
 
 </details>
 <details>
-<summary><b>MITM-server</b> · JavaScript · 121 commits · last 11h ago</summary>
+<summary><b>MITM-server</b> · TypeScript · 126 commits · last 6h ago</summary>
 
 MITM server
 
-- **Top contributors:** E-VDV-HU (121)
+- **Top contributors:** E-VDV-HU (126)
 - **Links:** [code](https://github.com/five-bit-unit-slop/MITM-server) · [commits](https://github.com/five-bit-unit-slop/MITM-server/commits) · [issues](https://github.com/five-bit-unit-slop/MITM-server/issues) · [pull requests](https://github.com/five-bit-unit-slop/MITM-server/pulls)
 
 </details>
 <details>
-<summary><b>PICO</b> · Python · 35 commits · last 2d ago</summary>
+<summary><b>PICO</b> · Python · 36 commits · last 8h ago</summary>
 
 No description
 
-- **Top contributors:** E-VDV-HU (20), Xx-superIvar-xX (15)
+- **Top contributors:** E-VDV-HU (21), Xx-superIvar-xX (15)
 - **Links:** [code](https://github.com/five-bit-unit-slop/PICO) · [commits](https://github.com/five-bit-unit-slop/PICO/commits) · [issues](https://github.com/five-bit-unit-slop/PICO/issues) · [pull requests](https://github.com/five-bit-unit-slop/PICO/pulls)
 
 </details>
 <details>
-<summary><b>ShowCase</b> · Python · 20 commits · last 9h ago</summary>
+<summary><b>ShowCase</b> · Python · 21 commits · last 6h ago</summary>
 
 No description
 
-- **Top contributors:** E-VDV-HU (20)
+- **Top contributors:** E-VDV-HU (21)
 - **Links:** [code](https://github.com/five-bit-unit-slop/ShowCase) · [commits](https://github.com/five-bit-unit-slop/ShowCase/commits) · [issues](https://github.com/five-bit-unit-slop/ShowCase/issues) · [pull requests](https://github.com/five-bit-unit-slop/ShowCase/pulls)
 
 </details>
 <details>
-<summary><b>Smart-System</b> · – · 65 commits · last 2d ago</summary>
+<summary><b>Smart-System</b> · – · 65 commits · last 3d ago</summary>
 
 Five Bit Unit Slop
 
@@ -152,11 +152,11 @@ Five Bit Unit Slop
 
 </details>
 <details>
-<summary><b>TKinter-application</b> · Python · 32 commits · last 2d ago</summary>
+<summary><b>TKinter-application</b> · Python · 33 commits · last 23h ago</summary>
 
 No description
 
-- **Top contributors:** midas735 (16), E-VDV-HU (14), 5bus bot (1)
+- **Top contributors:** midas735 (17), E-VDV-HU (14), 5bus bot (1)
 - **Links:** [code](https://github.com/five-bit-unit-slop/TKinter-application) · [commits](https://github.com/five-bit-unit-slop/TKinter-application/commits) · [issues](https://github.com/five-bit-unit-slop/TKinter-application/issues) · [pull requests](https://github.com/five-bit-unit-slop/TKinter-application/pulls)
 
 </details>
@@ -170,23 +170,23 @@ No description
 
 ### Daily leaderboard
 
-UTC day: 2026-12-03. Ranked by commits; added/deleted figures are historical changes, not current source lines, and exclude the bundled Azure theme.
+UTC day: 2026-12-04. Ranked by commits; added/deleted figures are historical changes, not current source lines, and exclude the bundled Azure theme.
 Updated every 6 hours. Commit author dates and first-parent diffs are used.
 
 | # | Contributor | Commits | Added | Deleted |
 |:-:|---|--:|--:|--:|
-| – | No commits today | 0 | 0 | 0 |
+| 1 | E-VDV-HU | 10 | 957 | 159 |
 
 
-**Current source lines:** 6,267 nonblank lines in recognized source files on the public repositories’ default branches. This includes comments, counts each file location, and excludes the `.github` repo, Azure theme files, common dependency/build/generated folders, minified files, binaries, non-UTF-8 files and files over 1 MB.
+**Current source lines:** 6,800 nonblank lines in recognized source files on the public repositories’ default branches. This includes comments, counts each file location, and excludes the `.github` repo, Azure theme files, common dependency/build/generated folders, minified files, binaries, non-UTF-8 files and files over 1 MB.
 
 **Added / Deleted / Net below are historical commit changes**, not the current source-line count. They exclude `azure.tcl` and `theme/` in TKinter-application and can include repeated edits and merge diffs.
 
 | # | Contributor | Commits | Repos | Added | Deleted | Net |
 |:-:|---|--:|:-:|--:|--:|--:|
-| 1 | [E-VDV-HU](https://github.com/E-VDV-HU) | 244 | 7/7 | 26,684 | 9,864 | 16,820 |
+| 1 | [E-VDV-HU](https://github.com/E-VDV-HU) | 256 | 7/7 | 27,713 | 10,041 | 17,672 |
 | 2 | [Xx-superIvar-xX](https://github.com/Xx-superIvar-xX) | 21 | 3/7 | 602 | 37 | 565 |
-| 3 | [midas735](https://github.com/midas735) | 18 | 2/7 | 974 | 303 | 671 |
+| 3 | [midas735](https://github.com/midas735) | 19 | 2/7 | 975 | 303 | 672 |
 | 4 | [rrrahman030](https://github.com/rrrahman030) | 3 | 1/7 | 4 | 0 | 4 |
 | 5 | 5bus bot | 1 | 1/7 | 188 | 222 | -34 |
 | 6 | [User-HU-D](https://github.com/User-HU-D) | 1 | 1/7 | 0 | 0 | 0 |
@@ -194,12 +194,12 @@ Updated every 6 hours. Commit author dates and first-parent diffs are used.
 | Repository | E-VDV-HU | Xx-superIvar-xX | midas735 | rrrahman030 | 5bus bot | User-HU-D | Total |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | Azure-DB-Bridge | 13 | – | – | – | – | – | **13** |
-| DMZ | 2 | – | – | – | – | – | **2** |
-| MITM-server | 121 | – | – | – | – | – | **121** |
-| PICO | 20 | 15 | – | – | – | – | **35** |
-| ShowCase | 20 | – | – | – | – | – | **20** |
+| DMZ | 7 | – | – | – | – | – | **7** |
+| MITM-server | 126 | – | – | – | – | – | **126** |
+| PICO | 21 | 15 | – | – | – | – | **36** |
+| ShowCase | 21 | – | – | – | – | – | **21** |
 | Smart-System | 54 | 5 | 2 | 3 | – | 1 | **65** |
-| TKinter-application | 14 | 1 | 16 | – | 1 | – | **32** |
+| TKinter-application | 14 | 1 | 17 | – | 1 | – | **33** |
 
 </details>
 
@@ -215,4 +215,4 @@ The layout of this page and the script that generates it (`generate_stats.py`) w
 
 ---
 
-<sub>Last updated: 2026-12-03 06:56 UTC · auto-generated every 6 hours by a GitHub Action · generator V3.1.0</sub>
+<sub>Last updated: 2026-12-04 07:44 UTC · auto-generated every 6 hours by a GitHub Action · generator V3.1.0</sub>
