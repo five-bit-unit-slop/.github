@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=878f0461" alt="five-bit-unit-slop — smart home security course project" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=878f0461" alt="five-bit-unit-slop - smart home security course project" width="100%">
 
 [![Dashboard: open interactive version](https://img.shields.io/badge/Dashboard-open_interactive_version-F6821F?style=flat-square&labelColor=222222)](https://five-bit-unit-slop.github.io/.github/) [![README: AI-assisted](https://img.shields.io/badge/README-AI--assisted-FBAD41?style=flat-square&labelColor=222222)](#ai-disclosure)
 
