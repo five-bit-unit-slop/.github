@@ -3,6 +3,7 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +17,15 @@ class StatsTests(unittest.TestCase):
         s.REPO_META.clear()
         s.COMMIT_REFS.clear()
         s.COMMIT_MSGS.clear()
+
+    def test_commit_changes_rebases_with_generated_output_winning(self):
+        with patch.object(s.subprocess, 'run') as run:
+            run.side_effect = [None, None, None, SimpleNamespace(returncode=1), None, None, None]
+            s.commit_changes()
+
+        pull = next(call.args[0] for call in run.call_args_list if call.args[0][:2] == ('git', 'pull'))
+        self.assertIn('-X', pull)
+        self.assertIn('theirs', pull)
 
     def test_discover_only_public_org_repos_and_language(self):
         def fake(path, **kwargs):

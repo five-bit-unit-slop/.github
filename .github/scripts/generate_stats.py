@@ -1592,7 +1592,7 @@ def commit_changes():
         print("ℹ️  No changes to commit.")
         return
     run("git", "commit", "-m", f"docs: update contributor stats (generator V{__version__}) [skip ci]")
-    run("git", "pull", "--rebase", "--autostash")  # a push-triggered run may race a scheduled one
+    run("git", "pull", "--rebase", "--autostash", "-X", "theirs")
     run("git", "push")
     print("✅ Pushed changes.")
 
