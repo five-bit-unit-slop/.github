@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=1f5d2692" alt="five-bit-unit-slop — smart home security course project" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=6d9c166c" alt="five-bit-unit-slop — smart home security course project" width="100%">
 
 [![Dashboard: open interactive version](https://img.shields.io/badge/Dashboard-open_interactive_version-F6821F?style=flat-square&labelColor=222222)](https://five-bit-unit-slop.github.io/.github/) [![README: AI-assisted](https://img.shields.io/badge/README-AI--assisted-FBAD41?style=flat-square&labelColor=222222)](#ai-disclosure)
 
@@ -8,13 +8,13 @@
 
 <br>
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=1f5d2692" alt="Key statistics" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=6d9c166c" alt="Key statistics" width="100%"></a>
 
 > Charts here are static images (GitHub strips scripts from READMEs). For filters, tooltips and search, open the **[interactive dashboard](https://five-bit-unit-slop.github.io/.github/)**.
 
 ## Contributors
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=1f5d2692" alt="Commits by contributor" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=6d9c166c" alt="Commits by contributor" width="100%"></a>
 
 <details>
 <summary>Contributor details</summary>
@@ -25,7 +25,7 @@
 <summary><img src="https://github.com/E-VDV-HU.png?size=40" width="20" height="20" align="absmiddle"> <b>E-VDV-HU</b> · 362 commits (84%)</summary>
 
 - **Repos:** `Azure-DB-Bridge` (13), `deploy_scripts` (9), `DMZ` (35), `MITM-server` (140), `PICO` (37), `ShowCase` (26), `Smart-System` (59), `TKinter-application` (43)
-- **Last commit:** 3d ago
+- **Last commit:** 4d ago
 - **Lines (historical):** +58,769 / −21,943
 - **Profile:** [E-VDV-HU](https://github.com/E-VDV-HU)
 
@@ -34,7 +34,7 @@
 <summary><img src="https://github.com/midas735.png?size=40" width="20" height="20" align="absmiddle"> <b>midas735</b> · 33 commits (8%)</summary>
 
 - **Repos:** `Smart-System` (2), `TKinter-application` (31)
-- **Last commit:** 7d ago
+- **Last commit:** 8d ago
 - **Lines (historical):** +1,388 / −455
 - **Profile:** [midas735](https://github.com/midas735)
 
@@ -43,7 +43,7 @@
 <summary><img src="https://github.com/Xx-superIvar-xX.png?size=40" width="20" height="20" align="absmiddle"> <b>Xx-superIvar-xX</b> · 26 commits (6%)</summary>
 
 - **Repos:** `PICO` (20), `Smart-System` (5), `TKinter-application` (1)
-- **Last commit:** 10d ago
+- **Last commit:** 11d ago
 - **Lines (historical):** +689 / −113
 - **Profile:** [Xx-superIvar-xX](https://github.com/Xx-superIvar-xX)
 
@@ -89,11 +89,11 @@
 
 ## Activity
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=1f5d2692" alt="Daily commits over the last 28 days, UTC" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=6d9c166c" alt="Daily commits over the last 28 days, UTC" width="100%"></a>
 
 ## Repositories
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=1f5d2692" alt="Repository overview" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=6d9c166c" alt="Repository overview" width="100%"></a>
 
 <details>
 <summary>Repository details</summary>
@@ -134,7 +134,7 @@ DMZ pi hub
 
 </details>
 <details>
-<summary><b>MITM-server</b> · JavaScript · 140 commits · last 3d ago</summary>
+<summary><b>MITM-server</b> · JavaScript · 140 commits · last 4d ago</summary>
 
 MITM server
 
@@ -143,7 +143,7 @@ MITM server
 
 </details>
 <details>
-<summary><b>PICO</b> · Python · 58 commits · last 3d ago</summary>
+<summary><b>PICO</b> · Python · 58 commits · last 4d ago</summary>
 
 No description
 
@@ -170,7 +170,7 @@ Five Bit Unit Slop
 
 </details>
 <details>
-<summary><b>TKinter-application</b> · Python · 76 commits · last 3d ago</summary>
+<summary><b>TKinter-application</b> · Python · 76 commits · last 4d ago</summary>
 
 No description
 
@@ -235,4 +235,4 @@ The layout of this page and the script that generates it (`generate_stats.py`) w
 
 ---
 
-<sub>Last updated: 2026-12-25 05:39 UTC · auto-generated every 6 hours by a GitHub Action · generator V3.1.0</sub>
+<sub>Last updated: 2026-12-25 13:31 UTC · auto-generated every 6 hours by a GitHub Action · generator V3.1.0</sub>
