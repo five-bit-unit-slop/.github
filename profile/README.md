@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=d9fdd8ea" alt="five-bit-unit-slop — smart home security course project" width="100%">
+<img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/banner.svg?v=be298585" alt="five-bit-unit-slop — smart home security course project" width="100%">
 
 [![Dashboard: open interactive version](https://img.shields.io/badge/Dashboard-open_interactive_version-F6821F?style=flat-square&labelColor=222222)](https://five-bit-unit-slop.github.io/.github/) [![README: AI-assisted](https://img.shields.io/badge/README-AI--assisted-FBAD41?style=flat-square&labelColor=222222)](#ai-disclosure)
 
@@ -8,13 +8,13 @@
 
 <br>
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=d9fdd8ea" alt="Key statistics" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/stats.svg?v=be298585" alt="Key statistics" width="100%"></a>
 
 > Charts here are static images (GitHub strips scripts from READMEs). For filters, tooltips and search, open the **[interactive dashboard](https://five-bit-unit-slop.github.io/.github/)**.
 
 ## Contributors
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=d9fdd8ea" alt="Commits by contributor" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/leaderboard.svg?v=be298585" alt="Commits by contributor" width="100%"></a>
 
 <details>
 <summary>Contributor details</summary>
@@ -25,7 +25,7 @@
 <summary><img src="https://github.com/E-VDV-HU.png?size=40" width="20" height="20" align="absmiddle"> <b>E-VDV-HU</b> · 366 commits (84%)</summary>
 
 - **Repos:** `Azure-DB-Bridge` (13), `deploy_scripts` (9), `DMZ` (35), `MITM-server` (144), `PICO` (37), `ShowCase` (26), `Smart-System` (59), `TKinter-application` (43)
-- **Last commit:** 3d ago
+- **Last commit:** 4d ago
 - **Lines (historical):** +58,998 / −22,571
 - **Profile:** [E-VDV-HU](https://github.com/E-VDV-HU)
 
@@ -89,11 +89,11 @@
 
 ## Activity
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=d9fdd8ea" alt="Daily commits over the last 28 days, UTC" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/activity.svg?v=be298585" alt="Daily commits over the last 28 days, UTC" width="100%"></a>
 
 ## Repositories
 
-<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=d9fdd8ea" alt="Repository overview" width="100%"></a>
+<a href="https://five-bit-unit-slop.github.io/.github/" title="Open the interactive dashboard"><img src="https://raw.githubusercontent.com/five-bit-unit-slop/.github/main/profile/assets/repos.svg?v=be298585" alt="Repository overview" width="100%"></a>
 
 <details>
 <summary>Repository details</summary>
@@ -134,7 +134,7 @@ DMZ pi hub
 
 </details>
 <details>
-<summary><b>MITM-server</b> · JavaScript · 144 commits · last 3d ago</summary>
+<summary><b>MITM-server</b> · JavaScript · 144 commits · last 4d ago</summary>
 
 MITM server
 
@@ -235,4 +235,4 @@ The layout of this page and the script that generates it (`generate_stats.py`) w
 
 ---
 
-<sub>Last updated: 2026-12-31 14:19 UTC · auto-generated every 6 hours by a GitHub Action · generator V3.1.0</sub>
+<sub>Last updated: 2026-12-31 23:25 UTC · auto-generated every 6 hours by a GitHub Action · generator V3.1.0</sub>
